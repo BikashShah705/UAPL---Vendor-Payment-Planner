@@ -37,7 +37,7 @@
   --c4:#3b82f6;
   --c5:#8b5cf6;
   --sh:0 1px 3px rgba(15,23,42,.06),0 1px 2px rgba(15,23,42,.04);
-  --sh-lg:0 12px 28px -5px rgba(15,23,42,.14),0 8px 10px -6px rgba(15,23,42,.06);
+  --sh-lg:0 16px 36px -6px rgba(15,23,42,.18),0 8px 12px -6px rgba(15,23,42,.08);
   color-scheme:light;
 }
 @media(prefers-color-scheme:dark){
@@ -46,7 +46,7 @@
     --pri:#22c55e;--pri-hover:#16a34a;--pri2:#052e16;--pri-ink:#86efac;
     --bad:#f87171;--bad-bg:#450a0a;--amb:#fbbf24;--amb-bg:#451a03;--ok:#34d399;--ok-bg:#064e3b;--inf:#60a5fa;--inf-bg:#172554;--pur:#a78bfa;--pur-bg:#2e1065;
     --c1:#14b8a6;--c2:#fbbf24;--c3:#f87171;--c4:#60a5fa;--c5:#a78bfa;
-    --sh:0 1px 3px rgba(0,0,0,.35);--sh-lg:0 12px 28px rgba(0,0,0,.55);
+    --sh:0 1px 3px rgba(0,0,0,.35);--sh-lg:0 18px 40px rgba(0,0,0,.6);
     color-scheme:dark;
   }
 }
@@ -55,7 +55,7 @@
   --pri:#22c55e;--pri-hover:#16a34a;--pri2:#052e16;--pri-ink:#86efac;
   --bad:#f87171;--bad-bg:#450a0a;--amb:#fbbf24;--amb-bg:#451a03;--ok:#34d399;--ok-bg:#064e3b;--inf:#60a5fa;--inf-bg:#172554;--pur:#a78bfa;--pur-bg:#2e1065;
   --c1:#14b8a6;--c2:#fbbf24;--c3:#f87171;--c4:#60a5fa;--c5:#a78bfa;
-  --sh:0 1px 3px rgba(0,0,0,.35);--sh-lg:0 12px 28px rgba(0,0,0,.55);
+  --sh:0 1px 3px rgba(0,0,0,.35);--sh-lg:0 18px 40px rgba(0,0,0,.6);
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -149,25 +149,27 @@ main{padding:18px 20px 56px;max-width:1480px;margin:0 auto}
 .btn.sm{padding:5px 10px;font-size:12.5px;border-radius:7px}
 .btn.xs{padding:4px 8px;font-size:11.5px;border-radius:6px}
 
-/* Cards & KPIs */
+/* Cards & Clickable KPIs */
 .card{
   background:var(--card);border:1px solid var(--line);
   border-radius:14px;padding:16px 18px;margin-bottom:16px;
   box-shadow:var(--sh);
 }
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin-bottom:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
 .kpi{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:14px 16px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
-  box-shadow:var(--sh);position:relative;overflow:hidden;transition:transform .16s ease,border-color .16s;
+  box-shadow:var(--sh);position:relative;overflow:hidden;transition:transform .16s ease,border-color .16s,box-shadow .16s;
 }
-.kpi:hover{transform:translateY(-2px);border-color:var(--line-strong)}
+.kpi.click{cursor:pointer}
+.kpi.click:hover{transform:translateY(-2px);border-color:var(--pri);box-shadow:var(--sh-lg)}
+.kpi:not(.click):hover{transform:translateY(-1px)}
 .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--inf)}
 .kpi.bad::before{background:var(--bad)}.kpi.amb::before{background:var(--amb)}.kpi.pri::before{background:var(--ok)}.kpi.pur::before{background:var(--pur)}
 .kpi-body{display:flex;flex-direction:column;gap:2px;min-width:0}
-.kpi span{color:var(--mut);font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-.kpi b{font-size:21px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.2}
-.kpi small{color:var(--mut);font-size:12px}
+.kpi span{color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.kpi b{font-size:20.5px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.2}
+.kpi small{color:var(--mut);font-size:11.8px}
 .kpi-ic{
   width:36px;height:36px;border-radius:10px;display:grid;place-items:center;
   background:var(--inf-bg);color:var(--inf);flex-shrink:0;
@@ -176,6 +178,32 @@ main{padding:18px 20px 56px;max-width:1480px;margin:0 auto}
 .kpi.amb .kpi-ic{background:var(--amb-bg);color:var(--amb)}
 .kpi.pri .kpi-ic{background:var(--ok-bg);color:var(--ok)}
 .kpi.pur .kpi-ic{background:var(--pur-bg);color:var(--pur)}
+
+/* Quick Vendor 360 Lookup Bar */
+.v-lookup{
+  position:relative;
+  background:linear-gradient(135deg,var(--card) 0%,var(--card-alt) 100%);
+  border:1px solid var(--line-strong);border-left:4px solid var(--pri);
+  border-radius:14px;padding:14px 18px;margin-bottom:16px;
+  display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between;
+  box-shadow:var(--sh);
+}
+.v-lookup-box{position:relative;flex:1;min-width:260px;max-width:540px}
+.v-drop{
+  position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:40;
+  background:var(--card);border:1px solid var(--line-strong);
+  border-radius:12px;max-height:320px;overflow:auto;
+  box-shadow:var(--sh-lg);display:none;
+}
+.v-drop.on{display:block;animation:popIn .12s ease}
+.v-drop-item{
+  padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+}
+.v-drop-item:last-child{border-bottom:none}
+.v-drop-item:hover{background:var(--pri2)}
+.v-drop-item .vn{font-weight:700;font-size:13.5px}
+.v-drop-item .vs{font-size:11.5px;color:var(--mut)}
 
 /* Financial Insights Strip */
 .ins-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-bottom:16px}
@@ -187,8 +215,8 @@ main{padding:18px 20px 56px;max-width:1480px;margin:0 auto}
 .ins-item.amb{border-left-color:var(--amb);background:linear-gradient(90deg,var(--amb-bg) 0%,var(--card) 22%)}
 .ins-item.ok{border-left-color:var(--ok);background:linear-gradient(90deg,var(--ok-bg) 0%,var(--card) 22%)}
 .ins-item.pur{border-left-color:var(--pur);background:linear-gradient(90deg,var(--pur-bg) 0%,var(--card) 22%)}
-.ins-item .ins-t{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--mut);display:flex;align-items:center;gap:6px}
-.ins-item .ins-v{font-size:13.5px;font-weight:600;color:var(--ink)}
+.ins-item .ins-t{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--mut);display:flex;align-items:center;gap:6px}
+.ins-item .ins-v{font-size:13px;font-weight:600;color:var(--ink)}
 
 /* Inline Progress Bar */
 .pbar{width:100%;height:7px;background:var(--line);border-radius:99px;overflow:hidden;display:inline-block;vertical-align:middle}
@@ -224,17 +252,18 @@ main{padding:18px 20px 56px;max-width:1480px;margin:0 auto}
   border:1px solid var(--line-strong);border-top:3px solid var(--pri);
 }
 .sim-stat{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;
   padding:12px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:12px 0;
 }
-.sim-stat div span{display:block;font-size:11.5px;color:var(--mut);font-weight:600;text-transform:uppercase}
+.sim-stat div span{display:block;font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase}
 .sim-stat div b{font-size:17px;font-variant-numeric:tabular-nums}
 
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
 .grid .wide{grid-column:1/-1}
 .grid .card{margin:0}
-.cv{position:relative;height:275px}
-.cv-sm{position:relative;height:235px}
+.cv{position:relative;height:270px}
+.cv-sm{position:relative;height:225px}
+.cv-pop{position:relative;height:215px}
 
 /* Filter Bar & Dropdowns */
 .filter-head{
@@ -325,6 +354,12 @@ tr.tot td{font-weight:700;background:var(--card-alt);border-top:2px solid var(--
 .pill.site{background:var(--inf-bg);color:var(--inf)}
 .pill.pur{background:var(--pur-bg);color:var(--pur)}
 
+.v-link{
+  color:var(--ink);font-weight:700;cursor:pointer;text-decoration:none;
+  border-bottom:1px dashed var(--line-strong);transition:color .15s,border-color .15s;
+}
+.v-link:hover{color:var(--pri-ink);border-color:var(--pri)}
+
 .empty{
   background:var(--card);border:2px dashed var(--line-strong);
   border-radius:16px;padding:48px 20px;text-align:center;
@@ -339,16 +374,36 @@ tr.tot td{font-weight:700;background:var(--card-alt);border-top:2px solid var(--
 .chk{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer;user-select:none}
 .chk input{accent-color:var(--pri);width:15px;height:15px}
 
-/* Modal Dialog */
+/* Executive Pop-up Dialog */
 dialog{
-  border:1px solid var(--line-strong);border-radius:16px;
+  border:1px solid var(--line-strong);border-radius:18px;
   background:var(--card);color:var(--ink);
-  width:min(760px,95vw);max-height:88vh;overflow:auto;
-  padding:20px;box-shadow:var(--sh-lg);
+  width:min(760px,95vw);max-height:90vh;overflow:auto;
+  padding:22px;box-shadow:var(--sh-lg);
 }
-dialog::backdrop{background:rgba(15,23,42,.58);backdrop-filter:blur(3px)}
+dialog.xl{width:min(1120px,96vw);padding:22px 24px}
+dialog::backdrop{background:rgba(15,23,42,.62);backdrop-filter:blur(4px)}
 .fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;margin:14px 0 18px}
 .fg label{display:flex;flex-direction:column;font-size:12px;font-weight:600;color:var(--mut);gap:4px}
+
+/* Pop-up Internal Tabs */
+.ptabs{
+  display:flex;gap:6px;border-bottom:1px solid var(--line);
+  padding-bottom:10px;margin:16px 0 12px;overflow-x:auto;
+}
+.ptabs button{
+  border:1px solid var(--line);background:var(--card-alt);color:var(--mut);
+  padding:7px 14px;border-radius:8px;font:600 12.8px/1 inherit;cursor:pointer;
+  transition:all .15s;white-space:nowrap;
+}
+.ptabs button:hover{color:var(--ink);border-color:var(--line-strong)}
+.ptabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+
+.pop-head{
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line);
+}
+.pop-title{font-size:19px;font-weight:800;margin:0;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 /* Toast */
 #toast{
@@ -425,6 +480,7 @@ body.role-viewer .adm-only{display:none!important}
   nav{padding:0 14px 10px}
   main{padding:14px 14px 48px}
   .bar{grid-template-columns:1fr}
+  dialog.xl{padding:16px}
 }
 </style>
 </head>
@@ -547,12 +603,14 @@ const IC={
   done:'<svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
   trend:'<svg class="ic ic-lg" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
   flame:'<svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
-  info:'<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+  eye:'<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  pie:'<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>',
   sun:'<svg class="ic ic-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>',
   moon:'<svg class="ic ic-sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
   upload:'<svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
   plus:'<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-  calc:'<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="8" y1="18" x2="12" y2="18"/><line x1="16" y1="18" x2="16" y2="18.01"/></svg>'
+  calc:'<svg class="ic ic-sm" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="8" y2="10.01"/><line x1="12" y1="10" x2="12" y2="10.01"/><line x1="16" y1="10" x2="16" y2="10.01"/><line x1="8" y1="14" x2="8" y2="14.01"/><line x1="12" y1="14" x2="12" y2="14.01"/><line x1="16" y1="14" x2="16" y2="14.01"/><line x1="8" y1="18" x2="12" y2="18"/><line x1="16" y1="18" x2="16" y2="18.01"/></svg>',
+  close:'<svg class="ic ic-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
 };
 
 const LS={
@@ -563,10 +621,14 @@ if(navigator.storage && navigator.storage.persist){navigator.storage.persist().c
 
 let S={inv:LS.g('inv',[]),paid:LS.g('paid',[]),master:LS.g('master',[]),asof:LS.g('asof','')};
 const sv=()=>{LS.s('inv',S.inv);LS.s('paid',S.paid)};
-let T='dash',CH=[],LQ='',MQ='';
+let T='dash',CH=[],PLCH=[],PCH=[],LQ='',MQ='';
 const F={site:new Set,type:new Set,cat:new Set,vendor:new Set,st:'due',q:'',multi:true,chip:''};
-const SEL=new Set(); // Bulk selected invoice indices
-const BUD={amt:1000000,strat:'oldest',site:''}; // Budget simulator state
+const SEL=new Set();
+const BUD={amt:1000000,strat:'oldest',site:''};
+let CUR_POP_VENDOR='',CUR_POP_TAB='open';
+
+const destroyCharts=arr=>{arr.forEach(c=>{try{c.destroy()}catch(e){}});arr.length=0};
+const getC=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 // Theme setup
 const savedTheme=LS.g('theme','');
@@ -581,8 +643,7 @@ function toggleTheme(){
   document.documentElement.setAttribute('data-theme',nxt);
   LS.s('theme',nxt);
   syncThemeBtn();
-  if(T==='dash')rDash();
-  if(T==='fin')rFin();
+  render();
 }
 syncThemeBtn();
 
@@ -636,14 +697,32 @@ function toast(t){
   toast.t=setTimeout(()=>e.classList.remove('on'),3500);
 }
 
-const modal=h=>{$('#dc').innerHTML=h;$('#dlg').showModal()};
+function closeModal(){
+  destroyCharts(PCH);
+  CUR_POP_VENDOR='';
+  $('#dlg').classList.remove('xl');
+  $('#dlg').close();
+}
+function modal(h,xl=false){
+  destroyCharts(PCH);
+  $('#dlg').classList.toggle('xl',xl);
+  $('#dc').innerHTML=h;
+  if(!$('#dlg').open)$('#dlg').showModal();
+}
+$('#dlg').addEventListener('close',()=>{destroyCharts(PCH);$('#dlg').classList.remove('xl');});
+$('#dlg').addEventListener('click',e=>{if(e.target===$('#dlg'))closeModal();});
+
 const ask=m=>new Promise(res=>{
-  modal(`<h3 style="margin-bottom:8px">Confirm Action</h3><p style="white-space:pre-line;color:var(--mut);margin:0 0 18px">${esc(m)}</p><div class="row" style="justify-content:flex-end;margin:0"><button class="btn" id="n">Cancel</button><button class="btn pri" id="y">Yes, Proceed</button></div>`);
-  $('#y').onclick=()=>{$('#dlg').close();res(true)};
-  $('#n').onclick=()=>{$('#dlg').close();res(false)};
+  modal(`<h3 style="margin-bottom:8px">Confirm Action</h3><p style="white-space:pre-line;color:var(--mut);margin:0 0 18px">${esc(m)}</p><div class="row" style="justify-content:flex-end;margin:0"><button class="btn" id="n">Cancel</button><button class="btn pri" id="y">Yes, Proceed</button></div>`,false);
+  $('#y').onclick=()=>{closeModal();res(true)};
+  $('#n').onclick=()=>{closeModal();res(false)};
   $('#dlg').oncancel=()=>res(false);
 });
-document.addEventListener('click',e=>$$('details.ms[open]').forEach(d=>{if(!d.contains(e.target))d.open=false}));
+document.addEventListener('click',e=>{
+  $$('details.ms[open]').forEach(d=>{if(!d.contains(e.target))d.open=false});
+  const vd=$('#vLookupDrop');
+  if(vd&&!e.target.closest('.v-lookup-box'))vd.classList.remove('on');
+});
 
 const SITES=[['Haryana',/har[a]?yana|gurgaon|gurugram/i],['West Bengal',/west ?bengal|kolkata/i],['Bengaluru',/\bblr\b|bangalore|bengaluru/i],['Pune',/pune/i],['Mumbai',/mumbai/i]];
 const nsite=t=>{for(const[n,r]of SITES)if(r.test(t))return n;return ''};
@@ -775,7 +854,7 @@ async function importBackup(e){
 }
 
 const E=`<div class="empty"><div class="empty-ic">${IC.upload}</div><h2>Start with your Outstanding Sheet</h2><p>Click the green <b>Upload Outstanding Sheet</b> button at the top right (.xlsx, .xls, .csv).<br>Data stays synced in cloud & browser until you delete it.</p></div>`;
-const k=(t,v,s,c='',ic=IC.wallet)=>`<div class="kpi ${c}"><div class="kpi-body"><span>${t}</span><b>${v}</b><small>${s}</small></div><div class="kpi-ic">${ic}</div></div>`;
+const k=(t,v,s,c='',ic=IC.wallet,oc='')=>`<div class="kpi ${c}${oc?' click':''}" ${oc?`onclick="${oc}" title="Click for financial breakdown pop-up"`:''}><div class="kpi-body"><span>${t}</span><b>${v}</b><small>${s}</small></div><div class="kpi-ic">${ic}</div></div>`;
 
 function updateBadges(){
   const R=enr();
@@ -792,6 +871,8 @@ function go(t){
 }
 
 function render(){
+  destroyCharts(CH);
+  destroyCharts(PLCH);
   const a=S.asof.split('|');
   $('#meta').innerHTML=S.asof?`<span class="dot"></span> ${esc(a[0])} · Updated ${fd(a[1])}`:`<span class="dot off"></span> No sheet uploaded yet · Cloud & local storage active`;
   updateBadges();
@@ -802,6 +883,15 @@ function pick(s){
   Object.assign(F,{vendor:new Set,type:new Set,cat:new Set,st:'due',q:'',chip:''});
   F.site=new Set(s==='Multiple sites'?[]:[s]);
   SEL.clear();
+  closeModal();
+  go('plan');
+}
+
+function isolateVendorInPlan(vName){
+  Object.assign(F,{site:new Set,type:new Set,cat:new Set,st:'all',q:'',chip:''});
+  F.vendor=new Set([vName]);
+  SEL.clear();
+  closeModal();
   go('plan');
 }
 
@@ -812,7 +902,34 @@ function resetFilters(){
   toast('Filters reset');
 }
 
-// Compute Financial Metrics helper
+// All unique vendors across Open Invoices + Completed Payments + Master
+function allVendorsDirectory(){
+  const R=enr(),mp=new Map();
+  const touch=v=>{const key=nk(v);if(!mp.has(key))mp.set(key,{v,openAmt:0,odAmt:0,openCnt:0,paidAmt:0,paidCnt:0,sites:new Set});return mp.get(key)};
+  S.master.forEach(m=>{const o=touch(m.v);m.s.forEach(s=>o.sites.add(s))});
+  R.forEach(e=>{const o=touch(e.v);o.openAmt+=e.amt;o.openCnt++;if(e.od>=0)o.odAmt+=e.amt;e.sites.forEach(s=>o.sites.add(s))});
+  S.paid.forEach(p=>{const o=touch(p.r.f[2]);o.paidAmt+=p.paid;o.paidCnt++});
+  return[...mp.values()].sort((a,b)=>(b.openAmt+b.paidAmt)-(a.openAmt+a.paidAmt));
+}
+
+function filterVLookup(q){
+  const drop=$('#vLookupDrop');if(!drop)return;
+  const term=nk(q);
+  const list=allVendorsDirectory().filter(x=>!term||nk(x.v+' '+[...x.sites].join(' ')).includes(term)).slice(0,25);
+  drop.innerHTML=list.length?list.map(x=>`
+    <div class="v-drop-item" data-v="${esc(x.v)}" onclick="openVendor360(this.dataset.v);$('#vLookupDrop').classList.remove('on')">
+      <div>
+        <div class="vn">${esc(x.v)}</div>
+        <div class="vs">${[...x.sites].join(', ')||'Unassigned'} · ${x.openCnt} Open · ${x.paidCnt} Paid</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:700;color:${x.odAmt>0?'var(--bad)':'var(--ink)'}">${inrS(x.openAmt)}</div>
+        <div class="vs" style="color:var(--ok)">Paid: ${inrS(x.paidAmt)}</div>
+      </div>
+    </div>`).join(''):'<div style="padding:14px;text-align:center;color:var(--mut)">No matching vendor found</div>';
+  drop.classList.add('on');
+}
+
 function finMetrics(R){
   const tot=sum(R);
   const pay=R.filter(e=>e.od>=0),payAmt=sum(pay);
@@ -833,14 +950,298 @@ function finMetrics(R){
   return{tot,pay,payAmt,crit,critAmt,w7,w7Amt,w14,w14Amt,w30,w30Amt,wAvgOd,avgCp,vSort,top3Amt,top5Amt,unmap,paidTot};
 }
 
+function initChartDefaults(){
+  if(!window.Chart)return;
+  Chart.defaults.color=getC('--mut');
+  Chart.defaults.borderColor=getC('--line');
+}
+
+/* ================================================================
+   1. EXECUTIVE VENDOR 360° FINANCIAL POP-UP (WITH PIE & BAR GRAPHS)
+   ================================================================ */
+function openVendor360(vName,tab='open'){
+  CUR_POP_VENDOR=vName;
+  CUR_POP_TAB=tab;
+  const R=enr().filter(e=>nk(e.v)===nk(vName));
+  const P=S.paid.map((p,idx)=>({p,idx})).filter(x=>nk(x.p.r.f[2])===nk(vName));
+  const m=S.master.find(x=>nk(x.v)===nk(vName));
+
+  const openTot=sum(R);
+  const odList=R.filter(e=>e.od>=0),odTot=sum(odList);
+  const ndTot=openTot-odTot;
+  const paidTot=P.reduce((s,x)=>s+x.p.paid,0);
+  const lifeVol=openTot+paidTot;
+  const settledPct=lifeVol?Math.round((paidTot/lifeVol)*100):0;
+  const maxOd=R.length?Math.max(...R.map(e=>e.od)):0;
+  const withCp=R.filter(e=>e.cp>0);
+  const avgCp=withCp.length?Math.round(withCp.reduce((s,e)=>s+e.cp,0)/withCp.length):0;
+  const riskCls=maxOd>90?'bad':maxOd>=30?'amb':maxOd>=0?'inf':'ok';
+  const riskTxt=maxOd>90?'Critical Overdue':maxOd>=30?'High Risk':maxOd>=0?'Payment Due':'Healthy';
+  const sites=m&&m.s.length?m.s:[...new Set(R.flatMap(e=>e.sites))];
+
+  modal(`
+    <div class="pop-head">
+      <div>
+        <div class="pop-title">${IC.user} ${esc(vName)} <span class="pill ${riskCls}">${riskTxt}${maxOd>0?' · Max '+maxOd+'d':''}</span></div>
+        <div class="row" style="margin:6px 0 0;gap:6px">
+          ${sites.map(s=>`<span class="pill site">${esc(s)}</span>`).join('')}
+          ${m&&m.d.Type?`<span class="pill">${esc(m.d.Type)}</span>`:''}
+          ${m&&Object.entries(m.d).filter(([k])=>k!=='Type').slice(0,3).map(([k,v])=>`<span class="note">${esc(k)}: <b>${esc(v)}</b></span>`).join(' · ')}
+        </div>
+      </div>
+      <div class="row" style="margin:0">
+        <button class="btn sm inf" data-v="${esc(vName)}" onclick="isolateVendorInPlan(this.dataset.v)">${IC.filter} Open in Plan</button>
+        <button class="btn sm pri" data-v="${esc(vName)}" onclick="expVendor360(this.dataset.v)">${IC.dl} Export Statement</button>
+        <button class="btn sm ghost" onclick="closeModal()">${IC.close}</button>
+      </div>
+    </div>
+
+    <div class="kpis" style="margin-bottom:14px">
+      ${k('Lifetime Volume',inr(lifeVol),(R.length+P.length)+' total bills · '+settledPct+'% paid','pur',IC.trend)}
+      ${k('Pending Now',inr(openTot),R.length+' open bills · Not due: '+inrS(ndTot),'',IC.wallet)}
+      ${k('Overdue Payable',inr(odTot),odList.length+' overdue · Max '+Math.max(0,maxOd)+'d','bad',IC.alert)}
+      ${k('Completed Payments',inr(paidTot),P.length+' settled entries','pri',IC.done)}
+      ${k('Avg Credit Period',avgCp?avgCp+' Days':'N/A','Settled Ratio: '+settledPct+'%','amb',IC.cal)}
+    </div>
+
+    <div class="grid" style="margin-bottom:10px">
+      <div class="card" style="padding:12px 14px">
+        <h3 style="font-size:13px">${IC.pie} Vendor Payment & Ageing Split</h3>
+        <div class="cv-pop"><canvas id="vpPie"></canvas></div>
+      </div>
+      <div class="card" style="padding:12px 14px">
+        <h3 style="font-size:13px">${IC.trend} Financial Comparison (Paid vs Pending Buckets)</h3>
+        <div class="cv-pop"><canvas id="vpBar"></canvas></div>
+      </div>
+    </div>
+
+    <div class="ptabs">
+      <button class="${tab==='open'?'on':''}" onclick="switchVendorTab('open')">Open Invoices (${R.length}) · ${inrS(openTot)}</button>
+      <button class="${tab==='paid'?'on':''}" onclick="switchVendorTab('paid')">Completed Payments (${P.length}) · ${inrS(paidTot)}</button>
+      <button class="${tab==='all'?'on':''}" onclick="switchVendorTab('all')">Combined Financial Statement (${R.length+P.length})</button>
+    </div>
+
+    <div id="vpTabBody"></div>
+  `,true);
+
+  renderVendorTabBody(vName,tab);
+
+  if(!window.Chart)return;
+  initChartDefaults();
+  const base={responsive:true,maintainAspectRatio:false};
+  const b0=sum(R.filter(e=>e.od<0));
+  const b1=sum(R.filter(e=>e.od>=0&&e.od<=30));
+  const b2=sum(R.filter(e=>e.od>30&&e.od<=60));
+  const b3=sum(R.filter(e=>e.od>60&&e.od<=90));
+  const b4=sum(R.filter(e=>e.od>90));
+
+  PCH.push(new Chart($('#vpPie'),{
+    type:'doughnut',
+    data:{
+      labels:['Paid / Cleared','Not Yet Due','0–30d Overdue','31–60d Overdue','61–90d Overdue','>90d Critical'],
+      datasets:[{data:[paidTot,b0,b1,b2,b3,b4],backgroundColor:[getC('--ok'),getC('--c1'),getC('--c2'),getC('--c4'),getC('--c5'),getC('--c3')],borderWidth:2,borderColor:getC('--card')}]
+    },
+    options:{...base,cutout:'58%',plugins:{legend:{position:'right',labels:{boxWidth:10,font:{size:11}}},tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,lifeVol)+')'}}}}
+  }));
+
+  PCH.push(new Chart($('#vpBar'),{
+    type:'bar',
+    data:{
+      labels:['Total Paid','Not Due','0–30d','31–60d','61–90d','>90d'],
+      datasets:[{data:[paidTot,b0,b1,b2,b3,b4],backgroundColor:[getC('--ok'),getC('--c1'),getC('--c2'),getC('--c4'),getC('--c5'),getC('--c3')],borderRadius:6}]
+    },
+    options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:v=>inrS(v)}}}}
+  }));
+}
+
+function switchVendorTab(tab){
+  CUR_POP_TAB=tab;
+  $$('.ptabs button').forEach((b,idx)=>b.classList.toggle('on',(idx===0&&tab==='open')||(idx===1&&tab==='paid')||(idx===2&&tab==='all')));
+  renderVendorTabBody(CUR_POP_VENDOR,tab);
+}
+
+function renderVendorTabBody(vName,tab){
+  const el=$('#vpTabBody');if(!el)return;
+  const R=enr().filter(e=>nk(e.v)===nk(vName)).sort((a,b)=>b.od-a.od);
+  const P=S.paid.map((p,idx)=>({p,idx})).filter(x=>nk(x.p.r.f[2])===nk(vName));
+  const canEdit=(CUR_USER&&CUR_USER.role==='admin')||SEC.perms.staffEdit;
+
+  if(tab==='open'){
+    el.innerHTML=R.length?`<div class="tw" style="max-height:36vh"><table>
+      <thead><tr><th>Invoice No.</th><th>Invoice Date</th><th>Due Date</th><th>Site</th><th>Narration / Remark</th><th class="num">Overdue</th><th class="num">Pending Amt</th>${canEdit?'<th>Action</th>':''}</tr></thead>
+      <tbody>${R.map(e=>`<tr>
+        <td><b>${esc(val(e.r,4))}</b></td>
+        <td>${fd(val(e.r,6))}</td>
+        <td>${fd(e.due)}</td>
+        <td><span class="pill site">${esc(e.site)}</span></td>
+        <td style="max-width:240px;color:var(--mut);font-size:12px">${esc(val(e.r,3)||val(e.r,15)||'-')}</td>
+        <td class="num">${e.od>=0?`<span class="pill ${e.od>90?'bad':'amb'}">${e.od} d</span>`:`<span class="pill ok">Due in ${Math.abs(e.od)}d</span>`}</td>
+        <td class="num"><b>${inr(e.amt)}</b></td>
+        ${canEdit?`<td><div class="act"><button class="btn xs" onclick="edR(${e.i})">${IC.edit}</button><button class="btn xs ok" onclick="payR(${e.i},true)">${IC.check} Paid</button></div></td>`:''}
+      </tr>`).join('')}
+      <tr class="tot"><td colspan="6">Total Open Pending</td><td class="num">${inr(sum(R))}</td>${canEdit?'<td></td>':''}</tr>
+      </tbody>
+    </table></div>`:'<p class="note" style="text-align:center;padding:18px">Zero open pending invoices for this vendor!</p>';
+  }else if(tab==='paid'){
+    el.innerHTML=P.length?`<div class="tw" style="max-height:36vh"><table>
+      <thead><tr><th>Paid On</th><th>Status</th><th>Invoice No.</th><th>Invoice Date</th><th>Narration</th><th class="num">Paid Amt</th></tr></thead>
+      <tbody>${P.map(({p})=>`<tr>
+        <td><b>${fd(p.at)}</b></td>
+        <td><span class="pill ${p.kind==='Part'?'amb':'ok'}">${KL[p.kind]||p.kind}</span></td>
+        <td>${esc(p.r.f[4])}</td>
+        <td>${fd(val(p.r,6))}</td>
+        <td style="max-width:260px;color:var(--mut);font-size:12px">${esc(val(p.r,3)||'-')}</td>
+        <td class="num" style="color:var(--ok)"><b>${inr(p.paid)}</b></td>
+      </tr>`).join('')}
+      <tr class="tot"><td colspan="5">Total Completed Payments</td><td class="num">${inr(P.reduce((s,x)=>s+x.p.paid,0))}</td></tr>
+      </tbody>
+    </table></div>`:'<p class="note" style="text-align:center;padding:18px">No completed payment records found yet for this vendor.</p>';
+  }else{
+    const rows=[
+      ...R.map(e=>({dt:val(e.r,6)||e.due||'',inv:val(e.r,4),type:'Open Pending',cls:e.od>=0?'bad':'inf',amt:e.amt,note:e.od>=0?e.od+'d overdue':'Not yet due'})),
+      ...P.map(({p})=>({dt:p.at,inv:p.r.f[4],type:KL[p.kind]||'Paid',cls:'ok',amt:p.paid,note:'Cleared on '+fd(p.at)}))
+    ].sort((a,b)=>b.dt.localeCompare(a.dt));
+    el.innerHTML=rows.length?`<div class="tw" style="max-height:36vh"><table>
+      <thead><tr><th>Date</th><th>Invoice No.</th><th>Entry Type</th><th>Status Note</th><th class="num">Amount</th></tr></thead>
+      <tbody>${rows.map(x=>`<tr><td>${fd(x.dt)}</td><td><b>${esc(x.inv)}</b></td><td><span class="pill ${x.cls}">${esc(x.type)}</span></td><td style="color:var(--mut)">${esc(x.note)}</td><td class="num"><b>${inr(x.amt)}</b></td></tr>`).join('')}</tbody>
+    </table></div>`:'<p class="note" style="text-align:center;padding:18px">No financial history available.</p>';
+  }
+}
+
+function expVendor360(vName){
+  const R=enr().filter(e=>nk(e.v)===nk(vName));
+  const P=S.paid.filter(p=>nk(p.r.f[2])===nk(vName));
+  const safeName=vName.replace(/\W+/g,'_').slice(0,28);
+  wbk([
+    ['Open Invoices',[COLS.map(c=>c[0]),...R.map(e=>COLS.map((c,j)=>xv(c,val(e.r,j)))),COLS.map((c,j)=>j===2?'Total':j===5?Math.round(sum(R)*100)/100:'')]],
+    ['Completed Payments',[['Paid On','Status','Paid Amount',...COLS.map(c=>c[0])],...P.map(p=>[fd(p.at),KL[p.kind]||p.kind,p.paid,...COLS.map((c,j)=>xv(c,val(p.r,j)))])]]
+  ],`Vendor_Statement_${safeName}_${TODAY}.xlsx`);
+}
+
+/* ================================================================
+   2. CLICKABLE KPI & SITE DRILL-DOWN POP-UPS (WITH GRAPHS)
+   ================================================================ */
+function openKpiPopup(mode){
+  const R=enr();
+  let title='',list=[],isPaid=false;
+  if(mode==='all'){title='Total Outstanding Breakdown';list=R;}
+  else if(mode==='due'){title='Payable Now (Overdue) Breakdown';list=R.filter(e=>e.od>=0);}
+  else if(mode==='crit'){title='Critical Exposure (>90 Days Overdue)';list=R.filter(e=>e.od>90);}
+  else if(mode==='w7'){title='Upcoming Payments (Next 7 Days)';list=R.filter(e=>e.od<0&&e.od>=-7);}
+  else if(mode==='paid'){title='Payment Complete Summary';isPaid=true;}
+
+  if(isPaid){
+    const totP=S.paid.reduce((s,x)=>s+x.paid,0);
+    const byV={},byS={};
+    S.paid.forEach(p=>{
+      const v=p.r.f[2],e=enr1(p.r,0);
+      byV[v]=(byV[v]||0)+p.paid;
+      byS[e.site]=(byS[e.site]||0)+p.paid;
+    });
+    const tv=Object.entries(byV).sort((a,b)=>b[1]-a[1]).slice(0,15);
+    const ts=Object.entries(byS).sort((a,b)=>b[1]-a[1]);
+    modal(`
+      <div class="pop-head">
+        <div><div class="pop-title">${IC.done} ${title}</div><p class="note" style="margin:2px 0 0">${S.paid.length} settled entries · Total Cleared: <b>${inr(totP)}</b></p></div>
+        <div class="row" style="margin:0">
+          <button class="btn sm inf" onclick="closeModal();go('paid')">Open Payment Complete Tab</button>
+          <button class="btn sm pri" onclick="expPaid()">${IC.dl} Export Excel</button>
+          <button class="btn sm ghost" onclick="closeModal()">${IC.close}</button>
+        </div>
+      </div>
+      <div class="grid" style="margin-bottom:14px">
+        <div class="card" style="padding:12px"><h3>${IC.pie} Cleared by Site</h3><div class="cv-pop"><canvas id="kpPie"></canvas></div></div>
+        <div class="card" style="padding:12px"><h3>${IC.user} Top Paid Vendors</h3><div class="cv-pop"><canvas id="kpBar"></canvas></div></div>
+      </div>
+      <div class="tw" style="max-height:32vh"><table>
+        <thead><tr><th>Vendor (Click for 360° View)</th><th class="num">Total Paid</th><th class="num">Share %</th></tr></thead>
+        <tbody>${tv.map(([v,a])=>`<tr class="k" data-v="${esc(v)}" onclick="openVendor360(this.dataset.v,'paid')"><td><b>${esc(v)}</b></td><td class="num" style="color:var(--ok)"><b>${inr(a)}</b></td><td class="num">${pct(a,totP)}</td></tr>`).join('')}</tbody>
+      </table></div>
+    `,true);
+    if(!window.Chart)return;
+    initChartDefaults();
+    const cols=[getC('--c1'),getC('--c4'),getC('--c2'),getC('--c5'),getC('--c3'),getC('--ok')];
+    PCH.push(new Chart($('#kpPie'),{type:'doughnut',data:{labels:ts.map(x=>x[0]),datasets:[{data:ts.map(x=>x[1]),backgroundColor:cols,borderWidth:2,borderColor:getC('--card')}]},options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{position:'right'}}}}));
+    PCH.push(new Chart($('#kpBar'),{type:'bar',data:{labels:tv.slice(0,8).map(x=>x[0].slice(0,22)),datasets:[{data:tv.slice(0,8).map(x=>x[1]),backgroundColor:getC('--ok'),borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{callback:v=>inrS(v)}},y:{grid:{display:false}}}}}));
+    return;
+  }
+
+  const tot=sum(list);
+  const byS={},byV={};
+  list.forEach(e=>{byS[e.site]=(byS[e.site]||0)+e.amt;byV[e.v]=(byV[e.v]||0)+e.amt});
+  const ts=Object.entries(byS).sort((a,b)=>b[1]-a[1]);
+  const tv=Object.entries(byV).sort((a,b)=>b[1]-a[1]);
+
+  modal(`
+    <div class="pop-head">
+      <div><div class="pop-title">${IC.pie} ${title}</div><p class="note" style="margin:2px 0 0">${list.length} invoices · ${tv.length} vendors · Total: <b>${inr(tot)}</b></p></div>
+      <div class="row" style="margin:0">
+        <button class="btn sm inf" onclick="closeModal();go('plan')">Open Payment Plan</button>
+        <button class="btn sm ghost" onclick="closeModal()">${IC.close}</button>
+      </div>
+    </div>
+    <div class="grid" style="margin-bottom:14px">
+      <div class="card" style="padding:12px"><h3>${IC.pin} Site Share</h3><div class="cv-pop"><canvas id="kpPie"></canvas></div></div>
+      <div class="card" style="padding:12px"><h3>${IC.user} Top Vendors</h3><div class="cv-pop"><canvas id="kpBar"></canvas></div></div>
+    </div>
+    <div class="tw" style="max-height:34vh"><table>
+      <thead><tr><th>Vendor (Click for 360° Financial View)</th><th class="num">Amount</th><th class="num">Share %</th></tr></thead>
+      <tbody>${tv.slice(0,25).map(([v,a])=>`<tr class="k" data-v="${esc(v)}" onclick="openVendor360(this.dataset.v)"><td><b>${esc(v)}</b></td><td class="num"><b>${inr(a)}</b></td><td class="num">${pct(a,tot)}</td></tr>`).join('')}</tbody>
+    </table></div>
+  `,true);
+
+  if(!window.Chart)return;
+  initChartDefaults();
+  const cols=[getC('--c3'),getC('--c2'),getC('--c4'),getC('--c1'),getC('--c5'),getC('--ok')];
+  PCH.push(new Chart($('#kpPie'),{type:'doughnut',data:{labels:ts.map(x=>x[0]),datasets:[{data:ts.map(x=>x[1]),backgroundColor:cols,borderWidth:2,borderColor:getC('--card')}]},options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{position:'right'},tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,tot)+')'}}}}}));
+  PCH.push(new Chart($('#kpBar'),{type:'bar',data:{labels:tv.slice(0,8).map(x=>x[0].slice(0,22)),datasets:[{data:tv.slice(0,8).map(x=>x[1]),backgroundColor:getC('--c3'),borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)}}},scales:{x:{ticks:{callback:v=>inrS(v)}},y:{grid:{display:false}}}}}));
+}
+
+function openSitePopup(siteName){
+  const R=enr().filter(e=>e.site===siteName);
+  const tot=sum(R),pay=R.filter(e=>e.od>=0),payAmt=sum(pay),crit=sum(R.filter(e=>e.od>90));
+  const vm={};R.forEach(e=>vm[e.v]=(vm[e.v]||0)+e.amt);
+  const tv=Object.entries(vm).sort((a,b)=>b[1]-a[1]);
+  modal(`
+    <div class="pop-head">
+      <div><div class="pop-title">${IC.pin} Site Financial Snapshot: <span class="pill site" style="font-size:14px">${esc(siteName)}</span></div><p class="note" style="margin:2px 0 0">${R.length} open invoices across ${tv.length} vendors</p></div>
+      <div class="row" style="margin:0">
+        <button class="btn sm pri" data-s="${esc(siteName)}" onclick="pick(this.dataset.s)">Open Site in Payment Plan</button>
+        <button class="btn sm ghost" onclick="closeModal()">${IC.close}</button>
+      </div>
+    </div>
+    <div class="kpis" style="margin-bottom:14px">
+      ${k('Site Total',inr(tot),R.length+' bills','',IC.wallet)}
+      ${k('Payable Now',inr(payAmt),pay.length+' overdue ('+pct(payAmt,tot)+')','bad',IC.alert)}
+      ${k('Critical >90d',inr(crit),pct(crit,tot)+' of site book','amb',IC.flame)}
+    </div>
+    <div class="grid" style="margin-bottom:14px">
+      <div class="card" style="padding:12px"><h3>${IC.pie} Site Ageing Pie</h3><div class="cv-pop"><canvas id="spPie"></canvas></div></div>
+      <div class="card" style="padding:12px"><h3>${IC.user} Top Vendors at ${esc(siteName)}</h3><div class="cv-pop"><canvas id="spBar"></canvas></div></div>
+    </div>
+    <div class="tw" style="max-height:32vh"><table>
+      <thead><tr><th>Vendor (Click for 360° Profile)</th><th class="num">Total Pending</th><th class="num">Share %</th></tr></thead>
+      <tbody>${tv.slice(0,25).map(([v,a])=>`<tr class="k" data-v="${esc(v)}" onclick="openVendor360(this.dataset.v)"><td><b>${esc(v)}</b></td><td class="num"><b>${inr(a)}</b></td><td class="num">${pct(a,tot)}</td></tr>`).join('')}</tbody>
+    </table></div>
+  `,true);
+
+  if(!window.Chart)return;
+  initChartDefaults();
+  const B=[['Not due',e=>e.od<0],['0–30d',e=>e.od>=0&&e.od<=30],['31–60d',e=>e.od>30&&e.od<=60],['61–90d',e=>e.od>60&&e.od<=90],['>90d',e=>e.od>90]];
+  PCH.push(new Chart($('#spPie'),{type:'doughnut',data:{labels:B.map(b=>b[0]),datasets:[{data:B.map(b=>sum(R.filter(b[1]))),backgroundColor:[getC('--c1'),getC('--c2'),getC('--c4'),getC('--c5'),getC('--c3')],borderWidth:2,borderColor:getC('--card')}]},options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{position:'right'}}}}));
+  PCH.push(new Chart($('#spBar'),{type:'bar',data:{labels:tv.slice(0,8).map(x=>x[0].slice(0,22)),datasets:[{data:tv.slice(0,8).map(x=>x[1]),backgroundColor:getC('--c4'),borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{callback:v=>inrS(v)}},y:{grid:{display:false}}}}}));
+}
+
+/* ================================================================
+   3. EXECUTIVE DASHBOARD
+   ================================================================ */
 function rDash(){
-  const R=enr(),el=$('#t-dash');CH.forEach(c=>c.destroy());CH=[];
+  const R=enr(),el=$('#t-dash');
   if(!R.length){el.innerHTML=E;return}
   const M=finMetrics(R);
   const ss=[...new Set(R.map(e=>e.site))].sort(sortSite);
   const odRatio=M.tot?Math.round((M.payAmt/M.tot)*100):0;
 
-  // Auto-generated CFO Insights
   const ins=[];
   if(M.crit.length)ins.push({cls:'bad',t:'Critical Ageing (>90 Days)',v:`${inrS(M.critAmt)} locked across ${M.crit.length} bill(s) — ${pct(M.critAmt,M.tot)} of total book`});
   if(M.vSort.length)ins.push({cls:'amb',t:'Vendor Concentration Risk',v:`Top 3 overdue vendors hold ${pct(M.top3Amt,M.payAmt)} (${inrS(M.top3Amt)}) of payable now`});
@@ -849,13 +1250,29 @@ function rDash(){
   else ins.push({cls:'pur',t:'Payment Clearing Velocity',v:`${inrS(M.paidTot)} cleared historically across ${S.paid.length} settled entries`});
 
   el.innerHTML=`
+  <!-- Quick Vendor 360° Lookup Bar -->
+  <div class="v-lookup">
+    <div>
+      <div style="font-weight:800;font-size:14.5px;display:flex;align-items:center;gap:7px">${IC.eye} Quick Vendor 360° Financial Lookup</div>
+      <div class="note" style="margin:1px 0 0">Search any vendor to open full pop-up with invoices, completed payments, pie chart & statement</div>
+    </div>
+    <div class="v-lookup-box">
+      <div class="search-wrap">
+        ${IC.search}
+        <input id="vLookupIn" type="search" placeholder="Type vendor name or site (e.g. Pune, August...)" onfocus="filterVLookup(this.value)" oninput="filterVLookup(this.value)">
+      </div>
+      <div id="vLookupDrop" class="v-drop"></div>
+    </div>
+  </div>
+
+  <!-- Clickable Executive KPIs -->
   <div class="kpis">
-    ${k('Total Outstanding',inr(M.tot),R.length+' invoices · '+new Set(R.map(e=>e.v)).size+' vendors','',IC.wallet)}
-    ${k('Payable Now ('+odRatio+'%)',inr(M.payAmt),M.pay.length+' overdue · '+new Set(M.pay.map(e=>e.v)).size+' vendors','bad',IC.alert)}
-    ${k('Critical >90 Days',inr(M.critAmt),M.crit.length+' bills · '+pct(M.critAmt,M.tot)+' of book','bad',IC.flame)}
-    ${k('Due in Next 7 Days',inr(M.w7Amt),M.w7.length+' bills · 30d: '+inrS(M.w30Amt),'amb',IC.cal)}
-    ${k('Weighted Avg Overdue',M.wAvgOd+' Days','Avg Credit Period: '+(M.avgCp?M.avgCp+'d':'N/A'),'pur',IC.trend)}
-    ${k('Payment Complete',inr(M.paidTot),S.paid.length+' cleared entries','pri',IC.done)}
+    ${k('Total Outstanding',inr(M.tot),R.length+' invoices · Click for pop-up','',IC.wallet,"openKpiPopup('all')")}
+    ${k('Payable Now ('+odRatio+'%)',inr(M.payAmt),M.pay.length+' overdue · Click for pop-up','bad',IC.alert,"openKpiPopup('due')")}
+    ${k('Critical >90 Days',inr(M.critAmt),M.crit.length+' bills · Click for pop-up','bad',IC.flame,"openKpiPopup('crit')")}
+    ${k('Due in Next 7 Days',inr(M.w7Amt),M.w7.length+' bills · Click for pop-up','amb',IC.cal,"openKpiPopup('w7')")}
+    ${k('Weighted Avg Overdue',M.wAvgOd+' Days','Avg Credit: '+(M.avgCp?M.avgCp+'d':'N/A'),'pur',IC.trend)}
+    ${k('Payment Complete',inr(M.paidTot),S.paid.length+' cleared · Click for pop-up','pri',IC.done,"openKpiPopup('paid')")}
   </div>
 
   <div class="ins-strip">
@@ -865,12 +1282,12 @@ function rDash(){
   <div class="grid">
     <div class="card"><h3>${IC.pin} Site-wise Payable vs Not Due</h3><div class="cv"><canvas id="c1"></canvas></div></div>
     <div class="card"><h3>${IC.clock} Ageing Risk Distribution</h3><div class="cv"><canvas id="c2"></canvas></div></div>
-    <div class="card wide"><h3>${IC.user} Top 10 Overdue Vendors (Click Financial Insights for Pareto & Budget Simulator)</h3><div class="cv"><canvas id="c3"></canvas></div></div>
+    <div class="card wide"><h3>${IC.user} Top 10 Overdue Vendors <span class="note" style="font-weight:400">(Click any bar to open Vendor 360° Financial Pop-up)</span></h3><div class="cv"><canvas id="c3"></canvas></div></div>
   </div>
 
   <div class="card" style="margin-top:16px">
     <div class="row-between" style="margin-bottom:8px">
-      <h3>${IC.pin} Site × Ageing Financial Matrix <span class="note" style="font-weight:400">(Click any site row to open its payment plan)</span></h3>
+      <h3>${IC.pin} Site × Ageing Financial Matrix <span class="note" style="font-weight:400">(Click any site row for Site Financial Pop-up)</span></h3>
       <button class="btn sm inf" onclick="go('fin')">${IC.calc} Open Cash Budget Simulator</button>
     </div>
     <div class="tw">
@@ -879,7 +1296,7 @@ function rDash(){
           <tr>
             <th>Site</th><th class="num">Vendors</th><th class="num">Not Due</th>
             <th class="num">0–30d</th><th class="num">31–60d</th><th class="num">61–90d</th><th class="num">&gt;90d</th>
-            <th class="num">Total</th><th style="min-width:110px">Overdue %</th>
+            <th class="num">Total</th><th style="min-width:110px">Overdue %</th><th>Plan</th>
           </tr>
         </thead>
         <tbody>${ss.map(s=>{
@@ -891,7 +1308,7 @@ function rDash(){
           const b4=sum(x.filter(e=>e.od>90));
           const odP=totS?Math.round(((totS-nd)/totS)*100):0;
           const barCls=odP>=70?'bad':odP>=40?'amb':'';
-          return`<tr class="k" data-s="${esc(s)}" onclick="pick(this.dataset.s)">
+          return`<tr class="k" data-s="${esc(s)}" onclick="openSitePopup(this.dataset.s)">
             <td><span class="pill site">${esc(s)}</span></td>
             <td class="num">${new Set(x.map(e=>e.v)).size}</td>
             <td class="num">${inr(nd)}</td>
@@ -901,6 +1318,7 @@ function rDash(){
             <td class="num ${b4>0?'od':''}">${inr(b4)}</td>
             <td class="num"><b>${inr(totS)}</b></td>
             <td><div style="display:flex;align-items:center;gap:6px"><span class="pbar ${barCls}"><i style="width:${odP}%"></i></span><span style="font-size:11.5px;font-weight:700;min-width:32px">${odP}%</span></div></td>
+            <td onclick="event.stopPropagation()"><button class="btn xs" data-s="${esc(s)}" onclick="pick(this.dataset.s)">Plan →</button></td>
           </tr>`;
         }).join('')}
         <tr class="tot">
@@ -911,40 +1329,39 @@ function rDash(){
           <td class="num">${inr(sum(R.filter(e=>e.od>60&&e.od<=90)))}</td>
           <td class="num od">${inr(M.critAmt)}</td>
           <td class="num">${inr(M.tot)}</td>
-          <td>${odRatio}%</td>
+          <td>${odRatio}%</td><td></td>
         </tr>
         </tbody>
       </table>
     </div>
   </div>`;
+
   if(!window.Chart)return;
-  const cs=getComputedStyle(document.documentElement),g=n=>cs.getPropertyValue(n).trim();
-  Chart.defaults.color=g('--mut');Chart.defaults.borderColor=g('--line');
+  initChartDefaults();
   const L=v=>'₹'+(v/1e5).toFixed(0)+'L',base={responsive:true,maintainAspectRatio:false};
-  CH.push(new Chart($('#c1'),{type:'bar',data:{labels:ss,datasets:[{label:'Payable Now',data:ss.map(s=>sum(R.filter(e=>e.site===s&&e.od>=0))),backgroundColor:g('--c3'),borderRadius:4},{label:'Not Yet Due',data:ss.map(s=>sum(R.filter(e=>e.site===s&&e.od<0))),backgroundColor:g('--c1'),borderRadius:4}]},options:{...base,scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,ticks:{callback:L}}},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+inr(c.parsed.y)}}}}}));
+  CH.push(new Chart($('#c1'),{type:'bar',data:{labels:ss,datasets:[{label:'Payable Now',data:ss.map(s=>sum(R.filter(e=>e.site===s&&e.od>=0))),backgroundColor:getC('--c3'),borderRadius:4},{label:'Not Yet Due',data:ss.map(s=>sum(R.filter(e=>e.site===s&&e.od<0))),backgroundColor:getC('--c1'),borderRadius:4}]},options:{...base,onClick:(_,els)=>{if(els.length)openSitePopup(ss[els[0].index])},scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,ticks:{callback:L}}},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+': '+inr(c.parsed.y)}}}}}));
   const B=[['Not yet due',e=>e.od<0],['0–30 days',e=>e.od>=0&&e.od<=30],['31–60 days',e=>e.od>30&&e.od<=60],['61–90 days',e=>e.od>60&&e.od<=90],['Over 90 days',e=>e.od>90]];
-  CH.push(new Chart($('#c2'),{type:'doughnut',data:{labels:B.map(b=>b[0]),datasets:[{data:B.map(b=>sum(R.filter(b[1]))),backgroundColor:[g('--c1'),g('--c2'),g('--c4'),g('--c5'),g('--c3')],borderWidth:2,borderColor:g('--card')}]},options:{...base,cutout:'62%',plugins:{tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,M.tot)+')'}}}}}));
+  CH.push(new Chart($('#c2'),{type:'doughnut',data:{labels:B.map(b=>b[0]),datasets:[{data:B.map(b=>sum(R.filter(b[1]))),backgroundColor:[getC('--c1'),getC('--c2'),getC('--c4'),getC('--c5'),getC('--c3')],borderWidth:2,borderColor:getC('--card')}]},options:{...base,cutout:'62%',plugins:{tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,M.tot)+')'}}}}}));
   const tv=M.vSort.slice(0,10);
-  CH.push(new Chart($('#c3'),{type:'bar',data:{labels:tv.map(x=>x[0].slice(0,28)),datasets:[{data:tv.map(x=>x[1]),backgroundColor:g('--c3'),borderRadius:6}]},options:{...base,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)+' ('+pct(c.parsed.x,M.payAmt)+' of overdue)'}}},scales:{x:{ticks:{callback:L}},y:{grid:{display:false}}}}}));
+  CH.push(new Chart($('#c3'),{type:'bar',data:{labels:tv.map(x=>x[0].slice(0,28)),datasets:[{data:tv.map(x=>x[1]),backgroundColor:getC('--c3'),borderRadius:6}]},options:{...base,indexAxis:'y',onClick:(_,els)=>{if(els.length)openVendor360(tv[els[0].index][0])},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)+' (Click for Vendor 360°)'}}},scales:{x:{ticks:{callback:L}},y:{grid:{display:false}}}}}));
 }
 
-/* === NEW TAB: FINANCIAL INSIGHTS, CASH FLOW & BUDGET SIMULATOR === */
+/* ================================================================
+   4. FINANCIAL INSIGHTS, CASH FLOW & BUDGET SIMULATOR TAB
+   ================================================================ */
 function rFin(){
-  const R=enr(),el=$('#t-fin');CH.forEach(c=>c.destroy());CH=[];
+  const R=enr(),el=$('#t-fin');
   if(!R.length){el.innerHTML=E;return}
   const M=finMetrics(R);
   const ss=[...new Set(R.flatMap(e=>e.sites))].sort(sortSite);
 
-  // Purchase vs Service
   const purAmt=sum(R.filter(e=>e.types.some(t=>/purchase/i.test(t))));
   const srvAmt=sum(R.filter(e=>e.types.some(t=>/service/i.test(t))&&!e.types.some(t=>/purchase/i.test(t))));
   const othAmt=Math.max(0,M.tot-purAmt-srvAmt);
 
-  // Category breakdown
   const catM={};R.forEach(e=>catM[e.cat]=(catM[e.cat]||0)+e.amt);
   const catS=Object.entries(catM).sort((a,b)=>b[1]-a[1]).slice(0,8);
 
-  // 8-Week Cash Flow Forecast
   const wfLabels=['Overdue Now','Week 1','Week 2','Week 3','Week 4','Week 5–6','Week 7–8','60d+ Future'];
   const wfVals=[
     sum(R.filter(e=>e.od>=0)),
@@ -957,7 +1374,6 @@ function rFin(){
     sum(R.filter(e=>e.od<-56))
   ];
 
-  // Pareto 80/20 Vendor Risk Table
   const vMap=new Map();
   R.forEach(e=>{
     let o=vMap.get(e.v);
@@ -966,13 +1382,13 @@ function rFin(){
   });
   const pareto=[...vMap.values()].sort((a,b)=>b.tot-a.tot);
   let cum=0;
-  const paretoRows=pareto.slice(0,20).map((x,idx)=>{
+  const paretoRows=pareto.slice(0,25).map((x,idx)=>{
     cum+=x.tot;
     const sh=M.tot?(x.tot/M.tot)*100:0;
     const cumP=M.tot?(cum/M.tot)*100:0;
     const rCls=x.maxOd>90?'bad':x.maxOd>=30?'amb':x.maxOd>=0?'inf':'ok';
     const rLbl=x.maxOd>90?'Critical':x.maxOd>=30?'High Risk':x.maxOd>=0?'Due Now':'On Track';
-    return`<tr>
+    return`<tr class="k" data-v="${esc(x.v)}" onclick="openVendor360(this.dataset.v)">
       <td><b>${idx+1}. ${esc(x.v)}</b></td>
       <td>${[...x.sites].map(s=>`<span class="pill site">${esc(s)}</span>`).join(' ')}</td>
       <td class="num">${x.n}</td>
@@ -981,30 +1397,28 @@ function rFin(){
       <td class="num">${sh.toFixed(1)}%</td>
       <td><div style="display:flex;align-items:center;gap:6px"><span class="pbar"><i style="width:${Math.min(100,cumP)}%"></i></span><span style="font-size:11.5px;font-weight:700">${cumP.toFixed(0)}%</span></div></td>
       <td><span class="pill ${rCls}">${rLbl}${x.maxOd>0?' ('+x.maxOd+'d)':''}</span></td>
-      <td><button class="btn xs" onclick="openVendorProfile('${esc(x.v).replace(/'/g,"\\'")}')">${IC.info} Profile</button></td>
+      <td><button class="btn xs inf">${IC.eye} 360°</button></td>
     </tr>`;
   }).join('');
 
-  // Payment Clearing Velocity (by date from S.paid)
   const pdMap={};
   S.paid.forEach(p=>pdMap[p.at]=(pdMap[p.at]||0)+p.paid);
   const pdDates=Object.keys(pdMap).sort().slice(-12);
 
   el.innerHTML=`
   <div class="kpis">
-    ${k('Overdue Exposure',pct(M.payAmt,M.tot),inrS(M.payAmt)+' of '+inrS(M.tot),'bad',IC.alert)}
+    ${k('Overdue Exposure',pct(M.payAmt,M.tot),inrS(M.payAmt)+' of '+inrS(M.tot),'bad',IC.alert,"openKpiPopup('due')")}
     ${k('Top-5 Concentration',pct(M.top5Amt,M.payAmt),inrS(M.top5Amt)+' in top 5 overdue','amb',IC.user)}
     ${k('Next 30-Day Outflow',inr(M.w30Amt),M.w30.length+' upcoming bills','inf',IC.cal)}
     ${k('Weighted Avg Overdue',M.wAvgOd+' Days','Avg Credit Term: '+(M.avgCp?M.avgCp+' days':'N/A'),'pur',IC.trend)}
   </div>
 
-  <!-- Cash Budget Simulator -->
   <div class="card sim-box">
     <div class="row-between" style="margin-bottom:8px">
       <h3>${IC.calc} Cash Budget Allocator (Payment Run Simulator)</h3>
       <button class="btn sm pri" onclick="expSim()">${IC.dl} Export Budgeted Batch (.xlsx)</button>
     </div>
-    <p class="note" style="margin-bottom:12px">Enter your available cash budget for today's payment run. The planner automatically selects the optimal invoices to clear within budget.</p>
+    <p class="note" style="margin-bottom:12px">Enter available cash budget for today's payment run. The planner auto-selects invoices to clear within budget.</p>
     <div class="bar" style="margin-bottom:0">
       <div class="fld">
         <span>Available Cash Budget (₹)</span>
@@ -1036,20 +1450,18 @@ function rFin(){
     <div id="simOut"></div>
   </div>
 
-  <!-- Charts Grid -->
   <div class="grid" style="margin-bottom:16px">
     <div class="card wide"><h3>${IC.trend} 8-Week Cash Outflow Forecast (Liquidity Planning)</h3><div class="cv"><canvas id="cf1"></canvas></div></div>
     <div class="card"><h3>${IC.tag} Purchase vs Service Liability</h3><div class="cv-sm"><canvas id="cf2"></canvas></div></div>
     <div class="card"><h3>${IC.filter} Category-wise Exposure</h3><div class="cv-sm"><canvas id="cf3"></canvas></div></div>
-    ${pdDates.length?`<div class="card wide"><h3>${IC.done} Historical Payment Clearing Velocity (Recent Payment Runs)</h3><div class="cv-sm"><canvas id="cf4"></canvas></div></div>`:''}
+    ${pdDates.length?`<div class="card wide"><h3>${IC.done} Historical Payment Clearing Velocity</h3><div class="cv-sm"><canvas id="cf4"></canvas></div></div>`:''}
   </div>
 
-  <!-- Pareto 80/20 Table -->
   <div class="card">
-    <h3>${IC.user} Vendor Concentration & Pareto (80/20) Analysis <span class="note" style="font-weight:400">(Top 20 vendors by total exposure)</span></h3>
+    <h3>${IC.user} Vendor Concentration & Pareto (80/20) Analysis <span class="note" style="font-weight:400">(Click any vendor row for 360° Financial Pop-up)</span></h3>
     <div class="tw" style="max-height:58vh">
       <table>
-        <thead><tr><th>Vendor Name</th><th>Site(s)</th><th class="num">Bills</th><th class="num">Total Liability</th><th class="num">Overdue Now</th><th class="num">Share %</th><th style="min-width:110px">Cumulative %</th><th>Risk Level</th><th>Profile</th></tr></thead>
+        <thead><tr><th>Vendor Name</th><th>Site(s)</th><th class="num">Bills</th><th class="num">Total Liability</th><th class="num">Overdue Now</th><th class="num">Share %</th><th style="min-width:110px">Cumulative %</th><th>Risk Level</th><th>View</th></tr></thead>
         <tbody>${paretoRows}</tbody>
       </table>
     </div>
@@ -1058,31 +1470,13 @@ function rFin(){
   runSim();
 
   if(!window.Chart)return;
-  const cs=getComputedStyle(document.documentElement),g=n=>cs.getPropertyValue(n).trim();
-  Chart.defaults.color=g('--mut');Chart.defaults.borderColor=g('--line');
+  initChartDefaults();
   const L=v=>'₹'+(v/1e5).toFixed(0)+'L',base={responsive:true,maintainAspectRatio:false};
-
-  CH.push(new Chart($('#cf1'),{
-    type:'bar',
-    data:{labels:wfLabels,datasets:[{label:'Cash Required',data:wfVals,backgroundColor:wfVals.map((_,i)=>i===0?g('--c3'):i<=2?g('--c2'):g('--c4')),borderRadius:6}]},
-    options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Cash Needed: '+inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:L}}}}
-  }));
-  CH.push(new Chart($('#cf2'),{
-    type:'doughnut',
-    data:{labels:['Purchase','Service','Unclassified'],datasets:[{data:[purAmt,srvAmt,othAmt],backgroundColor:[g('--c1'),g('--c4'),g('--c5')],borderWidth:2,borderColor:g('--card')}]},
-    options:{...base,cutout:'60%',plugins:{tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,M.tot)+')'}}}}
-  }));
-  CH.push(new Chart($('#cf3'),{
-    type:'bar',
-    data:{labels:catS.map(x=>x[0].slice(0,22)),datasets:[{data:catS.map(x=>x[1]),backgroundColor:g('--c5'),borderRadius:5}]},
-    options:{...base,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)}}},scales:{x:{ticks:{callback:L}},y:{grid:{display:false}}}}
-  }));
+  CH.push(new Chart($('#cf1'),{type:'bar',data:{labels:wfLabels,datasets:[{label:'Cash Required',data:wfVals,backgroundColor:wfVals.map((_,i)=>i===0?getC('--c3'):i<=2?getC('--c2'):getC('--c4')),borderRadius:6}]},options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Cash Needed: '+inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:L}}}}}));
+  CH.push(new Chart($('#cf2'),{type:'doughnut',data:{labels:['Purchase','Service','Unclassified'],datasets:[{data:[purAmt,srvAmt,othAmt],backgroundColor:[getC('--c1'),getC('--c4'),getC('--c5')],borderWidth:2,borderColor:getC('--card')}]},options:{...base,cutout:'60%',plugins:{tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,M.tot)+')'}}}}}));
+  CH.push(new Chart($('#cf3'),{type:'bar',data:{labels:catS.map(x=>x[0].slice(0,22)),datasets:[{data:catS.map(x=>x[1]),backgroundColor:getC('--c5'),borderRadius:5}]},options:{...base,indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)}}},scales:{x:{ticks:{callback:L}},y:{grid:{display:false}}}}}));
   if(pdDates.length&&$('#cf4')){
-    CH.push(new Chart($('#cf4'),{
-      type:'bar',
-      data:{labels:pdDates.map(fd),datasets:[{label:'Cleared Amount',data:pdDates.map(d=>pdMap[d]),backgroundColor:g('--c1'),borderRadius:6}]},
-      options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Cleared: '+inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:L}}}}
-    }));
+    CH.push(new Chart($('#cf4'),{type:'bar',data:{labels:pdDates.map(fd),datasets:[{label:'Cleared Amount',data:pdDates.map(d=>pdMap[d]),backgroundColor:getC('--c1'),borderRadius:6}]},options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Cleared: '+inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:L}}}}}));
   }
 }
 
@@ -1116,7 +1510,7 @@ function runSim(){
   </div>
   ${picked.length?`<div class="tw" style="max-height:34vh"><table>
     <thead><tr><th>#</th><th>Vendor Name</th><th>Site</th><th>Invoice No.</th><th>Due Date</th><th class="num">Overdue</th><th class="num">Amount</th></tr></thead>
-    <tbody>${picked.slice(0,100).map((e,idx)=>`<tr><td>${idx+1}</td><td><b>${esc(e.v)}</b></td><td><span class="pill site">${esc(e.site)}</span></td><td>${esc(val(e.r,4))}</td><td>${fd(e.due)}</td><td class="num">${e.od>=0?`<span class="pill bad">${e.od} d</span>`:`<span class="pill ok">In ${Math.abs(e.od)}d</span>`}</td><td class="num"><b>${inr(e.amt)}</b></td></tr>`).join('')}</tbody>
+    <tbody>${picked.slice(0,100).map((e,idx)=>`<tr class="k" data-v="${esc(e.v)}" onclick="openVendor360(this.dataset.v)"><td>${idx+1}</td><td><b>${esc(e.v)}</b></td><td><span class="pill site">${esc(e.site)}</span></td><td>${esc(val(e.r,4))}</td><td>${fd(e.due)}</td><td class="num">${e.od>=0?`<span class="pill bad">${e.od} d</span>`:`<span class="pill ok">In ${Math.abs(e.od)}d</span>`}</td><td class="num"><b>${inr(e.amt)}</b></td></tr>`).join('')}</tbody>
   </table></div>${picked.length>100?`<p class="note">Showing first 100 of ${picked.length} bills. Click Export Budgeted Batch for all.</p>`:''}`:'<p class="note" style="text-align:center;padding:10px">No full invoices fit inside this budget/filter. Increase budget or change strategy.</p>'}`;
 }
 
@@ -1132,37 +1526,9 @@ function expSim(){
   ],`Budget_Payment_Run_${Math.round(BUD.amt/1e5)}L_${TODAY}.xlsx`);
 }
 
-// Vendor Financial Profile Modal
-function openVendorProfile(vName){
-  const R=enr().filter(e=>e.v===vName);
-  const P=S.paid.filter(p=>p.r.f[2]===vName);
-  const m=S.master.find(x=>nk(x.v)===nk(vName));
-  const totP=sum(R),odP=sum(R.filter(e=>e.od>=0)),paidH=P.reduce((s,x)=>s+x.paid,0);
-  const maxOd=R.length?Math.max(...R.map(e=>e.od)):0;
-  modal(`
-    <div class="row-between" style="margin-bottom:10px">
-      <div><h3 style="margin:0">${IC.user} ${esc(vName)}</h3><p class="note" style="margin:2px 0 0">${m&&m.s.length?m.s.map(s=>`<span class="pill site">${esc(s)}</span>`).join(' '):'<span class="pill amb">Unmapped Site</span>'} ${m&&m.d.Type?`<span class="pill">${esc(m.d.Type)}</span>`:''}</p></div>
-      <button class="btn sm" onclick="$('#dlg').close()">Close</button>
-    </div>
-    <div class="sim-stat" style="margin-top:0">
-      <div><span>Pending Now</span><b>${inr(totP)}</b><small style="color:var(--mut)">${R.length} open bills</small></div>
-      <div><span>Overdue Amount</span><b style="color:var(--bad)">${inr(odP)}</b><small style="color:var(--mut)">Max overdue: ${maxOd>0?maxOd+'d':'0d'}</small></div>
-      <div><span>Paid History</span><b style="color:var(--ok)">${inr(paidH)}</b><small style="color:var(--mut)">${P.length} cleared entries</small></div>
-    </div>
-    ${m&&Object.keys(m.d).length?`<p class="note" style="margin-bottom:10px">${esc(Object.entries(m.d).map(([a,b])=>a+': '+b).join(' · '))}</p>`:''}
-    <h3 style="margin-top:12px">Open Invoices (${R.length})</h3>
-    <div class="tw" style="max-height:30vh"><table>
-      <thead><tr><th>Invoice No.</th><th>Dated</th><th>Due Date</th><th class="num">Overdue</th><th class="num">Amount</th></tr></thead>
-      <tbody>${R.length?R.map(e=>`<tr><td><b>${esc(val(e.r,4))}</b></td><td>${fd(val(e.r,6))}</td><td>${fd(e.due)}</td><td class="num">${e.od>=0?`<span class="pill bad">${e.od} d</span>`:`<span class="pill ok">Not due</span>`}</td><td class="num"><b>${inr(e.amt)}</b></td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;color:var(--mut)">No open invoices</td></tr>'}</tbody>
-    </table></div>
-    ${P.length?`<h3 style="margin-top:14px">Recent Cleared Payments (${P.length})</h3>
-    <div class="tw" style="max-height:24vh"><table>
-      <thead><tr><th>Paid On</th><th>Status</th><th>Invoice No.</th><th class="num">Paid Amt</th></tr></thead>
-      <tbody>${P.slice(0,20).map(p=>`<tr><td>${fd(p.at)}</td><td><span class="pill ok">${KL[p.kind]||p.kind}</span></td><td>${esc(p.r.f[4])}</td><td class="num"><b>${inr(p.paid)}</b></td></tr>`).join('')}</tbody>
-    </table></div>`:''}
-  `);
-}
-
+/* ================================================================
+   5. PAYMENT PLAN TAB (WITH LIVE FILTERED PIE & BAR CHARTS)
+   ================================================================ */
 function msBox(key,label,icon){
   return`<div class="ms">
     <span>${icon} ${label}</span>
@@ -1266,7 +1632,10 @@ function rPlan(){
 }
 
 const fmt=(c,v,j)=>v===''||v==null?'':c==='d'?fd(v):c==='n'?(j===5?Number(v).toLocaleString('en-IN'):v):esc(v);
-const tds=e=>COLS.map((c,j)=>`<td class="${c[1]==='n'?'num':''}${j===10&&e.od>=0?' od':''}">${j===10&&e.od>=0?`<span class="pill bad">${fmt(c[1],val(e.r,j),j)} d</span>`:fmt(c[1],val(e.r,j),j)}</td>`).join('');
+const tds=e=>COLS.map((c,j)=>{
+  if(j===2)return`<td><a class="v-link" data-v="${esc(val(e.r,2))}" onclick="openVendor360(this.dataset.v)">${esc(val(e.r,2))}</a></td>`;
+  return`<td class="${c[1]==='n'?'num':''}${j===10&&e.od>=0?' od':''}">${j===10&&e.od>=0?`<span class="pill bad">${fmt(c[1],val(e.r,j),j)} d</span>`:fmt(c[1],val(e.r,j),j)}</td>`;
+}).join('');
 
 function flt(){
   const L=enr().filter(e=>pass(e,true)).sort((a,b)=>a.v.localeCompare(b.v)||val(a.r,8).localeCompare(val(b.r,8))),vm=new Map();
@@ -1274,20 +1643,11 @@ function flt(){
   return{L,V:[...vm.values()].sort((a,b)=>b.amt-a.amt)};
 }
 
-function togSel(idx,chk){
-  if(chk)SEL.add(idx);else SEL.delete(idx);
-  renderBulkBar();
-}
-function togSelAll(chk){
-  const{L}=flt();
-  if(chk)L.forEach(e=>SEL.add(e.i));else SEL.clear();
-  $$('.row-chk').forEach(c=>c.checked=chk);
-  renderBulkBar();
-}
+function togSel(idx,chk){if(chk)SEL.add(idx);else SEL.delete(idx);renderBulkBar();}
+function togSelAll(chk){const{L}=flt();if(chk)L.forEach(e=>SEL.add(e.i));else SEL.clear();$$('.row-chk').forEach(c=>c.checked=chk);renderBulkBar();}
 function renderBulkBar(){
   const b=$('#bulkSlot');if(!b)return;
-  const{L}=flt();
-  const picked=L.filter(e=>SEL.has(e.i));
+  const{L}=flt(),picked=L.filter(e=>SEL.has(e.i));
   if(!picked.length){b.innerHTML='';return}
   const canEdit=(CUR_USER&&CUR_USER.role==='admin')||SEC.perms.staffEdit;
   b.innerHTML=`<div class="bulk-bar">
@@ -1305,45 +1665,50 @@ async function bulkPay(){
   if(!idxs.length)return;
   const tot=idxs.reduce((s,i)=>s+(+val(S.inv[i],5)||0),0);
   if(!await ask(`Mark ${idxs.length} selected invoice(s) worth ${inr(tot)} as PAID and move to Payment Complete?`))return;
-  idxs.forEach(i=>{
-    const r=S.inv[i];
-    if(r){S.paid.unshift({r,at:TODAY,kind:'Manual',paid:+val(r,5)||0});S.inv.splice(i,1)}
-  });
+  idxs.forEach(i=>{const r=S.inv[i];if(r){S.paid.unshift({r,at:TODAY,kind:'Manual',paid:+val(r,5)||0});S.inv.splice(i,1)}});
   SEL.clear();sv();addLog('Bulk Paid',`${idxs.length} invoices (${inr(tot)})`);updateBadges();vFill();pRes();toast(idxs.length+' invoices moved to Payment Complete');
 }
 
 function pRes(){
+  destroyCharts(PLCH);
   const{L,V}=flt(),el=$('#pr');
   if(!L.length){el.innerHTML='<div class="card"><p class="note" style="text-align:center;padding:18px">No invoices match your active filters. Try changing Status or clicking <b>Reset Filters</b>.</p></div>';return}
-  const totL=sum(L);
-  const critL=sum(L.filter(e=>e.od>90));
+  const totL=sum(L),critL=sum(L.filter(e=>e.od>90));
   el.innerHTML=`
   <div class="kpis">
     ${k('Filtered Payable',inr(totL),L.length+' matching invoices','bad',IC.alert)}
     ${k('Critical (>90d) in View',inr(critL),pct(critL,totL)+' of filtered view','amb',IC.flame)}
     ${k('Vendors Selected',V.length,F.site.size?[...F.site].join(', '):'All Sites','',IC.wallet)}
   </div>
+
+  <!-- Live Filtered Financial Graphs inside Payment Plan -->
+  <div class="grid" style="margin-bottom:16px">
+    <div class="card"><h3>${IC.pie} Filtered Ageing Split</h3><div class="cv-sm"><canvas id="plPie"></canvas></div></div>
+    <div class="card"><h3>${IC.user} Top Vendors in Filter <span class="note" style="font-weight:400">(Click bar for 360° Pop-up)</span></h3><div class="cv-sm"><canvas id="plBar"></canvas></div></div>
+  </div>
+
   <div class="card">
-    <h3>${IC.user} Vendor-wise Summary <span class="note" style="font-weight:400">(Click a vendor to isolate their invoices)</span></h3>
+    <h3>${IC.user} Vendor-wise Summary <span class="note" style="font-weight:400">(Click any row for Vendor 360° Pop-up, or Isolate to filter table)</span></h3>
     <div class="tw" style="max-height:40vh">
       <table>
-        <thead><tr><th>Vendor Name</th><th>Site(s)</th><th class="num">Invoices</th><th class="num">Max Overdue</th><th class="num">Pending Amount</th><th>Profile</th></tr></thead>
+        <thead><tr><th>Vendor Name</th><th>Site(s)</th><th class="num">Invoices</th><th class="num">Max Overdue</th><th class="num">Pending Amount</th><th>Actions</th></tr></thead>
         <tbody>
-          ${V.map(x=>`<tr class="k" data-v="${esc(x.v)}" onclick="F.vendor=new Set([this.dataset.v]);msFill('vendor',[...F.vendor]);SEL.clear();pRes()">
+          ${V.map(x=>`<tr class="k" data-v="${esc(x.v)}" onclick="openVendor360(this.dataset.v)">
             <td><b>${esc(x.v)}</b></td>
             <td>${[...x.s].map(s=>`<span class="pill site">${esc(s)}</span>`).join(' ')}</td>
             <td class="num">${x.n}</td>
             <td class="num">${x.maxOd>=0?`<span class="pill ${x.maxOd>90?'bad':'amb'}">${x.maxOd} d</span>`:'<span class="pill ok">Not due</span>'}</td>
             <td class="num"><b>${inr(x.amt)}</b></td>
-            <td onclick="event.stopPropagation()"><button class="btn xs" onclick="openVendorProfile('${esc(x.v).replace(/'/g,"\\'")}')">${IC.info}</button></td>
+            <td onclick="event.stopPropagation()"><div class="act"><button class="btn xs inf" data-v="${esc(x.v)}" onclick="openVendor360(this.dataset.v)">${IC.eye} 360°</button><button class="btn xs" data-v="${esc(x.v)}" onclick="F.vendor=new Set([this.dataset.v]);msFill('vendor',[...F.vendor]);SEL.clear();pRes()">Filter</button></div></td>
           </tr>`).join('')}
           <tr class="tot"><td colspan="2">Total</td><td class="num">${L.length}</td><td></td><td class="num">${inr(totL)}</td><td></td></tr>
         </tbody>
       </table>
     </div>
   </div>
+
   <div class="card">
-    <h3>Invoice Details (${L.length}) <span class="note" style="font-weight:400">(Check boxes to batch-export or mark multiple bills paid)</span></h3>
+    <h3>Invoice Details (${L.length}) <span class="note" style="font-weight:400">(Click any vendor name for 360° Pop-up · Check boxes for bulk actions)</span></h3>
     <div class="tw" style="max-height:66vh">
       <table>
         <thead><tr><th style="width:32px"><input id="chkAll" type="checkbox" class="row-chk" onchange="togSelAll(this.checked)"></th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead>
@@ -1357,6 +1722,14 @@ function pRes(){
   </div>`;
   renderBulkBar();
   if(typeof applyRBAC==='function')applyRBAC();
+
+  if(!window.Chart)return;
+  initChartDefaults();
+  const base={responsive:true,maintainAspectRatio:false};
+  const B=[['Not due',e=>e.od<0],['0–30d',e=>e.od>=0&&e.od<=30],['31–60d',e=>e.od>30&&e.od<=60],['61–90d',e=>e.od>60&&e.od<=90],['>90d',e=>e.od>90]];
+  PLCH.push(new Chart($('#plPie'),{type:'doughnut',data:{labels:B.map(b=>b[0]),datasets:[{data:B.map(b=>sum(L.filter(b[1]))),backgroundColor:[getC('--c1'),getC('--c2'),getC('--c4'),getC('--c5'),getC('--c3')],borderWidth:2,borderColor:getC('--card')}]},options:{...base,cutout:'58%',plugins:{legend:{position:'right'},tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,totL)+')'}}}}}));
+  const topV=V.slice(0,8);
+  PLCH.push(new Chart($('#plBar'),{type:'bar',data:{labels:topV.map(x=>x.v.slice(0,22)),datasets:[{data:topV.map(x=>x.amt),backgroundColor:getC('--c3'),borderRadius:5}]},options:{...base,indexAxis:'y',onClick:(_,els)=>{if(els.length)openVendor360(topV[els[0].index].v)},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)+' (Click for 360°)'}}},scales:{x:{ticks:{callback:v=>inrS(v)}},y:{grid:{display:false}}}}}));
 }
 
 const xv=(c,v)=>c[1]==='d'?fd(v):v;
@@ -1377,24 +1750,44 @@ function expPlan(onlySel=false){
 
 function edR(i){
   const r=S.inv[i];
-  modal(`<h3>${IC.edit} Edit Invoice</h3><div class="fg">${COLS.map((c,j)=>`<label>${hd(c)}<input id="ef${j}" type="${c[1]==='d'?'date':c[1]==='n'?'number':'text'}" step="any" value="${esc(val(r,j))}"></label>`).join('')}</div><div class="row" style="justify-content:flex-end;margin:0"><button class="btn" onclick="$('#dlg').close()">Cancel</button><button class="btn pri" onclick="svR(${i})">${IC.check} Save Changes</button></div>`);
+  modal(`<h3>${IC.edit} Edit Invoice</h3><div class="fg">${COLS.map((c,j)=>`<label>${hd(c)}<input id="ef${j}" type="${c[1]==='d'?'date':c[1]==='n'?'number':'text'}" step="any" value="${esc(val(r,j))}"></label>`).join('')}</div><div class="row" style="justify-content:flex-end;margin:0"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="svR(${i})">${IC.check} Save Changes</button></div>`,false);
 }
 function svR(i){
   const r=S.inv[i];
   COLS.forEach((c,j)=>{let v=$('#ef'+j).value;if(c[1]==='n')v=v===''?'':+v;if(c[1]==='d'&&v===''&&r.f[j]&&!/^\d{4}-/.test(r.f[j]))return;if(v===r.f[j])delete r.ed[j];else r.ed[j]=v});
-  sv();$('#dlg').close();toast('Invoice updated');updateBadges();vFill();pRes();
+  sv();closeModal();toast('Invoice updated');render();
 }
-async function delR(i){if(await ask('Delete this invoice?\n'+S.inv[i].f[2]+' · '+S.inv[i].f[4])){S.inv.splice(i,1);SEL.clear();sv();updateBadges();vFill();pRes();toast('Invoice deleted')}}
-async function payR(i){const r=S.inv[i];if(await ask('Mark as Paid and move to Payment Complete?\n'+r.f[2]+' · '+r.f[4])){S.paid.unshift({r,at:TODAY,kind:'Manual',paid:+val(r,5)||0});S.inv.splice(i,1);SEL.clear();sv();updateBadges();vFill();pRes();toast('Moved to Payment Complete')}}
+async function delR(i){if(await ask('Delete this invoice?\n'+S.inv[i].f[2]+' · '+S.inv[i].f[4])){S.inv.splice(i,1);SEL.clear();sv();render();toast('Invoice deleted')}}
+async function payR(i,reopenPop=false){
+  const r=S.inv[i],vName=r.f[2];
+  if(await ask('Mark as Paid and move to Payment Complete?\n'+vName+' · '+r.f[4])){
+    S.paid.unshift({r,at:TODAY,kind:'Manual',paid:+val(r,5)||0});
+    S.inv.splice(i,1);SEL.clear();sv();render();toast('Moved to Payment Complete');
+    if(reopenPop)openVendor360(vName,'open');
+  }
+}
 async function delAll(){if(await ask('Delete ALL outstanding data from this browser & cloud? Payment Complete records will be kept safe.')){S.inv=[];S.asof='';SEL.clear();LS.s('asof','');sv();render();toast('Outstanding data cleared')}}
 
+/* ================================================================
+   6. PAYMENT COMPLETE TAB (WITH FINANCIAL CHARTS & PIE)
+   ================================================================ */
 function rPaid(){
   const el=$('#t-paid');
   if(!S.paid.length){el.innerHTML=`<div class="empty"><div class="empty-ic">${IC.done}</div><h2>No Payments Recorded Yet</h2><p>When you upload a newer Outstanding Sheet, cleared invoices automatically move here with full details.<br>You can also click <b>Paid</b> on any invoice in Payment Plan.</p></div>`;return}
+  const totP=S.paid.reduce((s,x)=>s+x.paid,0);
+  const fullCnt=S.paid.filter(x=>x.kind!=='Part').length;
+  const partCnt=S.paid.filter(x=>x.kind==='Part').length;
+
   el.innerHTML=`
   <div class="kpis">
-    ${k('Total Cleared',inr(S.paid.reduce((s,x)=>s+x.paid,0)),S.paid.length+' payment entries','pri',IC.done)}
-    ${k('Vendors Paid',new Set(S.paid.map(x=>x.r.f[2])).size,'Unique vendors','',IC.wallet)}
+    ${k('Total Cleared',inr(totP),S.paid.length+' payment entries','pri',IC.done)}
+    ${k('Vendors Paid',new Set(S.paid.map(x=>x.r.f[2])).size,'Unique vendors settled','',IC.wallet)}
+    ${k('Full Settlements',fullCnt,partCnt+' part-payment entries','inf',IC.trend)}
+  </div>
+  <div class="grid" style="margin-bottom:16px">
+    <div class="card"><h3>${IC.pie} Cleared Payments by Site</h3><div class="cv-sm"><canvas id="pdPie"></canvas></div></div>
+    <div class="card"><h3>${IC.user} Top Paid Vendors <span class="note" style="font-weight:400">(Click bar for 360°)</span></h3><div class="cv-sm"><canvas id="pdTop"></canvas></div></div>
+    <div class="card wide"><h3>${IC.trend} Payment Clearing Timeline (Outflow by Date)</h3><div class="cv-sm"><canvas id="pdTrend"></canvas></div></div>
   </div>
   <div class="card">
     <div class="row-between">
@@ -1404,6 +1797,25 @@ function rPaid(){
     <div id="pt"></div>
   </div>`;
   pTab();
+
+  if(!window.Chart)return;
+  initChartDefaults();
+  MM=new Map(S.master.map(m=>[nk(m.v),m]));
+  const byS={},byV={},byD={};
+  S.paid.forEach(p=>{
+    const e=enr1(p.r,0);
+    byS[e.site]=(byS[e.site]||0)+p.paid;
+    byV[e.v]=(byV[e.v]||0)+p.paid;
+    byD[p.at]=(byD[p.at]||0)+p.paid;
+  });
+  const ts=Object.entries(byS).sort((a,b)=>b[1]-a[1]);
+  const tv=Object.entries(byV).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const td=Object.keys(byD).sort().slice(-14);
+  const base={responsive:true,maintainAspectRatio:false};
+  const cols=[getC('--ok'),getC('--c4'),getC('--c2'),getC('--c5'),getC('--c1'),getC('--c3')];
+  CH.push(new Chart($('#pdPie'),{type:'doughnut',data:{labels:ts.map(x=>x[0]),datasets:[{data:ts.map(x=>x[1]),backgroundColor:cols,borderWidth:2,borderColor:getC('--card')}]},options:{...base,cutout:'58%',plugins:{legend:{position:'right'},tooltip:{callbacks:{label:c=>c.label+': '+inr(c.parsed)+' ('+pct(c.parsed,totP)+')'}}}}}));
+  CH.push(new Chart($('#pdTop'),{type:'bar',data:{labels:tv.map(x=>x[0].slice(0,22)),datasets:[{data:tv.map(x=>x[1]),backgroundColor:getC('--ok'),borderRadius:5}]},options:{...base,indexAxis:'y',onClick:(_,els)=>{if(els.length)openVendor360(tv[els[0].index][0],'paid')},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>inr(c.parsed.x)}}},scales:{x:{ticks:{callback:v=>inrS(v)}},y:{grid:{display:false}}}}}));
+  CH.push(new Chart($('#pdTrend'),{type:'bar',data:{labels:td.map(fd),datasets:[{data:td.map(d=>byD[d]),backgroundColor:getC('--c1'),borderRadius:6}]},options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Cleared: '+inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:v=>inrS(v)}}}}}));
 }
 
 const KL={Full:'Paid',Part:'Part Paid',Manual:'Marked Paid'};
@@ -1418,10 +1830,13 @@ function pTab(){
   $('#pt').innerHTML=L.length?`<div class="tw" style="max-height:68vh"><table><thead><tr><th>Paid On</th><th>Status</th><th class="num">Paid Amt</th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${h}</tbody></table></div>`:'<p class="note" style="text-align:center;padding:16px">No matching records.</p>';
   if(typeof applyRBAC==='function')applyRBAC();
 }
-async function undoP(i){const p=S.paid[i];if(!await ask(p.kind==='Part'?'Remove this part-payment record?':'Move this invoice back to Payment Plan?'))return;if(p.kind!=='Part')S.inv.push(p.r);S.paid.splice(i,1);sv();updateBadges();rPaid();toast('Restored to Payment Plan')}
-async function delP(i){if(await ask('Permanently delete this payment record?')){S.paid.splice(i,1);sv();updateBadges();rPaid();toast('Record deleted')}}
+async function undoP(i){const p=S.paid[i];if(!await ask(p.kind==='Part'?'Remove this part-payment record?':'Move this invoice back to Payment Plan?'))return;if(p.kind!=='Part')S.inv.push(p.r);S.paid.splice(i,1);sv();render();toast('Restored to Payment Plan')}
+async function delP(i){if(await ask('Permanently delete this payment record?')){S.paid.splice(i,1);sv();render();toast('Record deleted')}}
 function expPaid(){const L=pList();wbk([['Payment Complete',[['Paid On','Status','Paid Amount','Site',...COLS.map(c=>c[0])],...L.map(x=>[fd(x.p.at),KL[x.p.kind],x.p.paid,x.e.site,...COLS.map((c,j)=>xv(c,val(x.p.r,j)))])]]],`Payment_Complete_${TODAY}.xlsx`)}
 
+/* ================================================================
+   7. VENDOR MASTER TAB (WITH DISTRIBUTION PIE CHARTS)
+   ================================================================ */
 function rMast(){
   const have=new Set(S.master.map(m=>nk(m.v))),miss=[...new Set(S.inv.map(r=>r.f[2]))].filter(v=>!have.has(nk(v))).sort(),el=$('#t-mast'),bs={};
   S.master.forEach(m=>m.s.forEach(s=>bs[s]=(bs[s]||0)+1));
@@ -1437,6 +1852,11 @@ function rMast(){
       ${Object.entries(bs).map(([s,n])=>`<span class="pill site">${esc(s)}: ${n}</span>`).join('')}
     </div>
   </div>
+  ${S.master.length?`
+  <div class="grid" style="margin-bottom:16px">
+    <div class="card"><h3>${IC.pin} Vendors Mapped by Site</h3><div class="cv-sm"><canvas id="msSite"></canvas></div></div>
+    <div class="card"><h3>${IC.tag} Vendor Type Mix (Purchase vs Service)</h3><div class="cv-sm"><canvas id="msType"></canvas></div></div>
+  </div>`:''}
   ${miss.length?`<div class="card" style="border-left:4px solid var(--amb)"><h3>${miss.length} Unmapped Vendors in Outstanding Sheet</h3><p class="note">Click any vendor name to pre-fill the form below and assign their site.</p><div class="row" style="margin-top:10px;margin-bottom:0">${miss.map(v=>`<button class="btn xs" onclick="$('#mv').value=this.textContent;$('#ms').focus()">${esc(v)}</button>`).join('')}</div></div>`:''}
   <div class="card">
     <h3>${IC.plus} Add or Update Vendor</h3>
@@ -1452,10 +1872,21 @@ function rMast(){
     <div id="mtb"></div>
   </div>`;
   mTab();
+
+  if(!window.Chart||!S.master.length)return;
+  initChartDefaults();
+  const base={responsive:true,maintainAspectRatio:false};
+  const cols=[getC('--c1'),getC('--c4'),getC('--c2'),getC('--c5'),getC('--c3'),getC('--ok')];
+  const bsEnt=Object.entries(bs).sort((a,b)=>b[1]-a[1]);
+  CH.push(new Chart($('#msSite'),{type:'doughnut',data:{labels:bsEnt.map(x=>x[0]),datasets:[{data:bsEnt.map(x=>x[1]),backgroundColor:cols,borderWidth:2,borderColor:getC('--card')}]},options:{...base,cutout:'58%',plugins:{legend:{position:'right'}}}}));
+  let pC=0,sC=0,oC=0;
+  S.master.forEach(m=>{const t=m.d.Type||'';if(/purchase/i.test(t))pC++;else if(/service/i.test(t))sC++;else oC++});
+  CH.push(new Chart($('#msType'),{type:'pie',data:{labels:['Purchase','Service','Other / Unset'],datasets:[{data:[pC,sC,oC],backgroundColor:[getC('--c1'),getC('--c4'),getC('--c5')],borderWidth:2,borderColor:getC('--card')}]},options:{...base,plugins:{legend:{position:'right'}}}}));
 }
+
 function mTab(){
   const q=nk(MQ),L=S.master.map((m,i)=>({...m,i})).filter(m=>!q||nk(m.v+' '+m.s.join(' ')+' '+Object.values(m.d).join(' ')).includes(q)).slice(0,300);
-  $('#mtb').innerHTML=L.length?`<div class="tw" style="max-height:60vh"><table><thead><tr><th>Vendor Name</th><th>Mapped Sites</th><th>Additional Details</th><th>Action</th></tr></thead><tbody>${L.map(m=>`<tr><td><b>${esc(m.v)}</b></td><td>${m.s.length?m.s.map(s=>`<span class="pill site">${esc(s)}</span>`).join(' '):'<span class="note">Not set</span>'}</td><td style="color:var(--mut);font-size:12.5px">${esc(Object.entries(m.d).map(([a,b])=>a+': '+b).join(' · '))}</td><td><div class="act"><button class="btn xs" onclick="openVendorProfile('${esc(m.v).replace(/'/g,"\\'")}')">${IC.info}</button><button class="btn xs bad" onclick="delM(${m.i})">${IC.trash} Remove</button></div></td></tr>`).join('')}</tbody></table></div>${S.master.length>300?'<p class="note" style="margin-top:8px">Showing first 300 matches. Use search to narrow down.</p>':''}`:'<p class="note" style="text-align:center;padding:16px">No vendors found. Upload your Vendor Master Excel.</p>';
+  $('#mtb').innerHTML=L.length?`<div class="tw" style="max-height:60vh"><table><thead><tr><th>Vendor Name (Click for 360°)</th><th>Mapped Sites</th><th>Additional Details</th><th>Action</th></tr></thead><tbody>${L.map(m=>`<tr class="k" data-v="${esc(m.v)}" onclick="openVendor360(this.dataset.v)"><td><b>${esc(m.v)}</b></td><td>${m.s.length?m.s.map(s=>`<span class="pill site">${esc(s)}</span>`).join(' '):'<span class="note">Not set</span>'}</td><td style="color:var(--mut);font-size:12.5px">${esc(Object.entries(m.d).map(([a,b])=>a+': '+b).join(' · '))}</td><td onclick="event.stopPropagation()"><div class="act"><button class="btn xs inf" data-v="${esc(m.v)}" onclick="openVendor360(this.dataset.v)">${IC.eye} 360°</button><button class="btn xs bad" onclick="delM(${m.i})">${IC.trash}</button></div></td></tr>`).join('')}</tbody></table></div>${S.master.length>300?'<p class="note" style="margin-top:8px">Showing first 300 matches. Use search to narrow down.</p>':''}`:'<p class="note" style="text-align:center;padding:16px">No vendors found. Upload your Vendor Master Excel.</p>';
   if(typeof applyRBAC==='function')applyRBAC();
 }
 function addM(){
@@ -1465,9 +1896,9 @@ function addM(){
   if(!e){e={v,s:[],d:{}};S.master.push(e)}
   s.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x=>{if(!e.s.includes(x))e.s.push(x)});
   if(t)e.d.Type=t;
-  LS.s('master',S.master);toast('Vendor saved');updateBadges();rMast();
+  LS.s('master',S.master);toast('Vendor saved');render();
 }
-async function delM(i){if(await ask('Remove '+S.master[i].v+' from Vendor Master?')){S.master.splice(i,1);LS.s('master',S.master);updateBadges();rMast();toast('Vendor removed')}}
+async function delM(i){if(await ask('Remove '+S.master[i].v+' from Vendor Master?')){S.master.splice(i,1);LS.s('master',S.master);render();toast('Vendor removed')}}
 
 render();
 
@@ -1608,6 +2039,7 @@ const _origRender=render;
 render=function(){
   if(T==='admin'){
     if(!CUR_USER||CUR_USER.role!=='admin'){go('dash');return}
+    destroyCharts(CH);destroyCharts(PLCH);
     const a=S.asof.split('|');
     $('#meta').innerHTML=S.asof?`<span class="dot"></span> ${esc(a[0])} · Updated ${fd(a[1])}`:`<span class="dot off"></span> Permanent local storage active`;
     updateBadges();
@@ -1734,15 +2166,15 @@ function ugTogglePassView(){
     <p class="note" style="margin-bottom:12px">Enter your Passkey to reveal user passwords (Default: 9999).</p>
     <div class="fld" style="margin-bottom:14px"><input id="pkIn" type="password" placeholder="Enter passkey"></div>
     <div class="row" style="justify-content:flex-end;margin:0">
-      <button class="btn" onclick="$('#dlg').close()">Cancel</button>
+      <button class="btn" onclick="closeModal()">Cancel</button>
       <button class="btn pri" onclick="ugVerifyPK()">Unlock</button>
-    </div>`);
+    </div>`,false);
   setTimeout(()=>$('#pkIn').focus(),50);
   $('#pkIn').onkeydown=e=>{if(e.key==='Enter')ugVerifyPK()};
 }
 function ugVerifyPK(){
   if($('#pkIn').value===SEC.passkey){
-    PASS_UNLOCKED=true;$('#dlg').close();addLog('Viewed Passwords','Passkey verified');rAdmin();toast('Passwords unlocked');
+    PASS_UNLOCKED=true;closeModal();addLog('Viewed Passwords','Passkey verified');rAdmin();toast('Passwords unlocked');
   }else{toast('Wrong Passkey!')}
 }
 
@@ -1751,15 +2183,15 @@ function ugChangePasskey(){
     <div class="fld" style="margin:12px 0"><label>Current Passkey<input id="pkOld" type="password" placeholder="Current passkey"></label></div>
     <div class="fld" style="margin-bottom:16px"><label>New Passkey<input id="pkNew" type="password" placeholder="Set new passkey"></label></div>
     <div class="row" style="justify-content:flex-end;margin:0">
-      <button class="btn" onclick="$('#dlg').close()">Cancel</button>
+      <button class="btn" onclick="closeModal()">Cancel</button>
       <button class="btn pri" onclick="ugSavePK()">Save Passkey</button>
-    </div>`);
+    </div>`,false);
 }
 function ugSavePK(){
   if($('#pkOld').value!==SEC.passkey){toast('Current passkey is incorrect');return}
   const np=$('#pkNew').value.trim();
   if(!np){toast('Enter a new passkey');return}
-  SEC.passkey=np;svSec();$('#dlg').close();addLog('Passkey Changed');toast('Passkey updated successfully');
+  SEC.passkey=np;svSec();closeModal();addLog('Passkey Changed');toast('Passkey updated successfully');
 }
 
 function ugEditUser(i){EDIT_UIDX=i;rAdmin();$('#nu').focus();}
