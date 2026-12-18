@@ -2146,7 +2146,6 @@ parseOut = function (wb) {
       if (idx === 4) return H.findIndex(x => x.includes('invoice no') || x.includes('invoice number'));
       return H.findIndex(x => x.includes(c[2]));
     });
-    const ix = COLS.map(c => H.findIndex(x => x.includes(c[2])));
     const skipIdxs = new Set([ix[2], ix[4]].filter(x => x >= 0)); // Skip Vendor Name & Invoice No when scanning for loaded text
     let cat = '';
     for (let i = h + 1; i < R.length; i++) {
@@ -2316,6 +2315,22 @@ async function fetchGoogleSheetWorkbook(rawUrl) {
       if (trimmed.startsWith('<')) throw new Error('Sheet requires public link or Publish-to-Web');
       if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
         const jData = JSON.parse(trimmed);
+        if (jData && jData.error) {
+          throw new Error('Apps Script: ' + jData.error + ' (check ?key= parameter in URL)');
+        }
+        if (jData && Array.isArray(jData.sheets) && jData.sheets.length) {
+          const wb = XLSX.utils.book_new();
+          const used = new Set();
+          jData.sheets.forEach((sh, idx) => {
+            if (!sh || !Array.isArray(sh.rows) || !sh.rows.length) return;
+            let nm = String(sh.name || ('Sheet' + (idx + 1))).replace(/[:\\/?*[\]]/g, '_').slice(0, 28) || ('Sheet' + (idx + 1));
+            let finalNm = nm, k = 2;
+            while (used.has(finalNm)) { finalNm = nm.slice(0, 25) + '_' + k++; }
+            used.add(finalNm);
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh.rows), finalNm);
+          });
+          if (wb.SheetNames.length) return wb;
+        }
         const arr = Array.isArray(jData) ? jData : (Array.isArray(jData.data) ? jData.data : Array.isArray(jData.rows) ? jData.rows : null);
         if (arr && arr.length) {
           const wb = XLSX.utils.book_new();
@@ -2323,6 +2338,7 @@ async function fetchGoogleSheetWorkbook(rawUrl) {
           XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
           return wb;
         }
+        throw new Error('Apps Script JSON returned no readable sheet rows');
       }
       return XLSX.read(txt, { type: 'string' });
     } catch (e) {
