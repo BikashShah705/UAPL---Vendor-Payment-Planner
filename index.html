@@ -2138,10 +2138,14 @@ parseOut = function (wb) {
     let h = -1;
     for (let i = 0; i < Math.min(R.length, 40); i++) {
       const j = R[i].map(x => String(x).toLowerCase()).join('|');
-      if (j.includes('vendor name') && j.includes('invoice no')) { h = i; break; }
+      if (j.includes('vendor name') && (j.includes('invoice no') || j.includes('invoice number'))) { h = i; break; }
     }
     if (h < 0) continue;
-    const H = R[h].map(x => String(x).toLowerCase().replace(/\s+/g, ' '));
+    const H = R[h].map(x => String(x).toLowerCase().replace(/\s+/g, ' ').trim());
+    const ix = COLS.map((c, idx) => {
+      if (idx === 4) return H.findIndex(x => x.includes('invoice no') || x.includes('invoice number'));
+      return H.findIndex(x => x.includes(c[2]));
+    });
     const ix = COLS.map(c => H.findIndex(x => x.includes(c[2])));
     const skipIdxs = new Set([ix[2], ix[4]].filter(x => x >= 0)); // Skip Vendor Name & Invoice No when scanning for loaded text
     let cat = '';
@@ -2308,7 +2312,18 @@ async function fetchGoogleSheetWorkbook(rawUrl) {
         return XLSX.read(buf, { type: 'array' });
       }
       const txt = await res.text();
-      if (txt.trim().startsWith('<')) throw new Error('Sheet requires public link or Publish-to-Web');
+      const trimmed = txt.trim();
+      if (trimmed.startsWith('<')) throw new Error('Sheet requires public link or Publish-to-Web');
+      if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+        const jData = JSON.parse(trimmed);
+        const arr = Array.isArray(jData) ? jData : (Array.isArray(jData.data) ? jData.data : Array.isArray(jData.rows) ? jData.rows : null);
+        if (arr && arr.length) {
+          const wb = XLSX.utils.book_new();
+          const ws = Array.isArray(arr[0]) ? XLSX.utils.aoa_to_sheet(arr) : XLSX.utils.json_to_sheet(arr);
+          XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+          return wb;
+        }
+      }
       return XLSX.read(txt, { type: 'string' });
     } catch (e) {
       lastErr = e;
