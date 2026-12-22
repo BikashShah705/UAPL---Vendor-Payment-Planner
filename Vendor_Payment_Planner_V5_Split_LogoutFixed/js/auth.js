@@ -14,6 +14,22 @@ const svSec=()=>LS.s('sec',SEC);
 let CUR_USER=JSON.parse(sessionStorage.getItem('vpp2_session')||'null');
 let IDLE_T=null,IS_PULLING=false,SYNC_TIMER=null,HAS_PULLED=false;
 
+// Session guard: invalidates any in-flight async work immediately on logout
+let SESSION_ID=0;
+let SESSION_ABORT=new AbortController();
+function isSessionActive(sid){return sid===SESSION_ID && !!CUR_USER;}
+function startNewSession(){
+  SESSION_ID++;
+  try{SESSION_ABORT.abort();}catch(e){}
+  SESSION_ABORT=new AbortController();
+  return SESSION_ID;
+}
+function setAppVisible(show){
+  const tb=$('.topbar'),ab=$('.app-body');
+  if(tb){tb.hidden=!show;tb.style.display=show?'':'none';}
+  if(ab){ab.hidden=!show;ab.style.display=show?'':'none';}
+}
+
 function addLog(action,detail=''){const who=CUR_USER?CUR_USER.email:'system';SEC.logs.unshift({at:new Date().toLocaleString('en-IN'),who,action,detail});if(SEC.logs.length>150)SEC.logs.length=150;svSec();}
 function getGreetingName(){if(!CUR_USER||!CUR_USER.email)return 'Team';const raw=CUR_USER.email.split('@')[0].split(/[._-]/)[0]||'Team';return raw.charAt(0).toUpperCase()+raw.slice(1);}
 
@@ -48,7 +64,7 @@ function applyRBAC(){
     if(av)av.textContent=name.slice(0,2).toUpperCase();if(un)un.textContent=CUR_USER.email;if(rb)rb.textContent=isAdm?'Admin · Full Access':'Staff · View Only';
   }
   $$('[data-perm]').forEach(el=>{el.style.display=(isAdm||SEC.perms[el.dataset.perm])?'':'none';});
-  const lb=$('#logoutBtn');if(lb){lb.disabled=false;lb.style.display='';}
+  const lb=$('#logoutBtn')||$('.btn-logout');if(lb){lb.disabled=false;lb.style.display='';}
   if(!isAdm){
     if(!SEC.perms.staffDelete)$$('button[onclick^="delAll"],button[onclick^="delR"],button[onclick^="delP"],button[onclick^="delM"]').forEach(b=>b.style.display='none');
     if(!SEC.perms.staffEdit)$$('button[onclick^="edR"],button[onclick^="payR"],button[onclick^="undoP"],button[onclick^="bulkPay"]').forEach(b=>b.style.display='none');
@@ -57,17 +73,6 @@ function applyRBAC(){
 
 function resetIdle(){clearTimeout(IDLE_T);if(CUR_USER&&SEC.timeoutMin>0)IDLE_T=setTimeout(()=>{ugLogout('Session locked due to inactivity');},SEC.timeoutMin*60*1000);}
 ['click','keydown','mousemove'].forEach(ev=>document.addEventListener(ev,resetIdle,{passive:true}));
-// Session guard: invalidates any in-flight async work immediately on logout
-let SESSION_ID=0;
-let SESSION_ABORT=new AbortController();
-function isSessionActive(sid){return sid===SESSION_ID && !!CUR_USER;}
-function setAppVisible(show){const tb=$('.topbar'),ab=$('.app-body');if(tb){tb.hidden=!show;tb.style.display=show?'':'none';}if(ab){ab.hidden=!show;ab.style.display=show?'':'none';}}
-function startNewSession(){
-  SESSION_ID++;
-  try{SESSION_ABORT.abort();}catch(e){}
-  SESSION_ABORT=new AbortController();
-  return SESSION_ID;
-}
 
 async function getValidToken(sid=SESSION_ID){
   if(!isSessionActive(sid))return null;
@@ -100,10 +105,13 @@ async function ugLogin(e){
     CUR_USER={uid:d.localId,email:d.email,role,token:d.idToken,refreshToken:d.refreshToken,exp:Date.now()+(+d.expiresIn*1000)};
     const sid=startNewSession();
     sessionStorage.setItem('vpp2_session',JSON.stringify(CUR_USER));
-    try{sessionStorage.removeItem('vpp2_logout_msg');}catch(_){}setAppVisible(true);$('#authGate').hidden=true;$('#lgPass').value='';resetIdle();applyRBAC();
+    try{sessionStorage.removeItem('vpp2_logout_msg');}catch(_){}
+    setAppVisible(true);
+    const gate=$('#authGate');if(gate){gate.hidden=true;gate.style.display='';}
+    $('#lgPass').value='';resetIdle();applyRBAC();
     const pulled=await cloudPull(false);
     if(!isSessionActive(sid))return;
-    if(pulled && role==='admin')addLog('Login',d.email);
+    if(pulled!==false && role==='admin')addLog('Login',d.email);
     toast('Signed in as '+d.email);
   }catch(err){$('#lgErr').textContent=err.message.replace(/_/g,' ');}
   finally{btn.disabled=false;btn.textContent='Login →';}
@@ -114,7 +122,7 @@ function ugLogout(msg){
   try{
     // 1. Instantly hide the entire app/dashboard and show only the login gate
     setAppVisible(false);
-    const gate=$('#authGate');if(gate)gate.hidden=false;
+    const gate=$('#authGate');if(gate){gate.hidden=false;gate.style.display='grid';}
     const errEl=$('#lgErr');if(errEl)errEl.textContent=logoutMsg;
 
     // Log admin logout before clearing session (queued push is cancelled immediately below)
@@ -138,14 +146,18 @@ function ugLogout(msg){
     try{closeModal();}catch(_){}
     try{if(typeof xlClose==='function')xlClose();}catch(_){}
 
-    // 3. Clear CUR_USER, sessionStorage, full S (incl. utr), and vpp2_* localStorage keys (keep 'theme')
+    // 3. Clear CUR_USER, sessionStorage, full S (incl. utr), DOM data, and vpp2_* localStorage keys (keep 'theme')
     CUR_USER=null;
     try{sessionStorage.removeItem('vpp2_session');}catch(_){}
     try{sessionStorage.setItem('vpp2_logout_msg',logoutMsg);}catch(_){}
     ['inv','paid','master','asof','sec'].forEach(k=>{try{localStorage.removeItem('vpp2_'+k);}catch(_){}});
     S={inv:[],paid:[],master:[],asof:'',utr:[]};
     SEL.clear();
-    try{$$('main>section').forEach(s=>s.innerHTML='');const h=$('#ugHero');if(h)h.innerHTML='';$$('.nav-cnt').forEach(c=>c.textContent='0');}catch(_){}
+    try{
+      $$('main>section').forEach(s=>s.innerHTML='');
+      const h=$('#ugHero');if(h)h.innerHTML='';
+      $$('.nav-cnt').forEach(c=>c.textContent='0');
+    }catch(_){}
   }catch(_){
     CUR_USER=null;
     try{sessionStorage.removeItem('vpp2_session');}catch(_2){}
@@ -155,3 +167,27 @@ function ugLogout(msg){
     location.replace(location.pathname);
   }
 }
+
+// Keep app hidden & show one-time logout message after reload (works without editing main.js/styles.css)
+if(!CUR_USER){
+  setAppVisible(false);
+  setTimeout(()=>{
+    if(!CUR_USER){
+      setAppVisible(false);
+      const gate=$('#authGate');if(gate){gate.hidden=false;gate.style.display='grid';}
+      try{
+        const lmsg=sessionStorage.getItem('vpp2_logout_msg');
+        if(lmsg){sessionStorage.removeItem('vpp2_logout_msg');const el=$('#lgErr');if(el)el.textContent=lmsg;}
+      }catch(_){}
+    }
+  },0);
+}
+
+// Block browser Back button from restoring a cached dashboard snapshot after logout
+window.addEventListener('pageshow',e=>{
+  if(e.persisted && !sessionStorage.getItem('vpp2_session')){
+    setAppVisible(false);
+    const gate=$('#authGate');if(gate){gate.hidden=false;gate.style.display='grid';}
+    location.replace(location.pathname);
+  }
+});
