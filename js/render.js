@@ -77,7 +77,8 @@ function renderVendorTabBody(vName,tab){
   if(tab==='open'){
     el.innerHTML=R.length?`<div class="tw" style="max-height:36vh"><table><thead><tr><th>Invoice No.</th><th>Invoice Date</th><th>Due Date</th><th>Site</th><th>Narration / Remark</th><th class="num">Overdue</th><th class="num">Pending Amt</th>${canEdit?'<th>Action</th>':''}</tr></thead><tbody>${R.map(e=>`<tr><td><b>${esc(val(e.r,4))}</b></td><td>${fd(val(e.r,6))}</td><td>${fd(e.due)}</td><td><span class="pill site">${esc(e.site)}</span></td><td style="max-width:240px;color:var(--mut);font-size:12px">${esc(val(e.r,3)||val(e.r,15)||'-')}</td><td class="num">${e.od>=0?`<span class="pill ${e.od>90?'bad':'amb'}">${e.od} d</span>`:`<span class="pill ok">Due in ${Math.abs(e.od)}d</span>`}</td><td class="num"><b>${inr(e.amt)}</b></td>${canEdit?`<td><div class="act"><button class="btn xs" onclick="edR(${e.i})">${IC.edit}</button><button class="btn xs ok" onclick="payR(${e.i},true)">${IC.check} Paid</button></div></td>`:''}</tr>`).join('')}<tr class="tot"><td colspan="6">Total Open Pending</td><td class="num">${inr(sum(R))}</td>${canEdit?'<td></td>':''}</tr></tbody></table></div>`:'<p class="note" style="text-align:center;padding:18px">Zero open pending invoices for this vendor!</p>';
   }else if(tab==='paid'){
-    el.innerHTML=P.length?`<div class="tw" style="max-height:36vh"><table><thead><tr><th>Paid On</th><th>Status</th><th>Invoice No.</th><th>Invoice Date</th><th>Narration</th><th class="num">Paid Amt</th></tr></thead><tbody>${P.map(({p})=>`<tr><td><b>${fd(p.at)}</b></td><td><span class="pill ${p.kind==='Part'?'amb':'ok'}">${KL[p.kind]||p.kind}</span></td><td>${esc(p.r.f[4])}</td><td>${fd(val(p.r,6))}</td><td style="max-width:260px;color:var(--mut);font-size:12px">${esc(val(p.r,3)||'-')}</td><td class="num" style="color:var(--ok)"><b>${inr(p.paid)}</b></td></tr>`).join('')}<tr class="tot"><td colspan="5">Total Completed Payments</td><td class="num">${inr(P.reduce((s,x)=>s+x.p.paid,0))}</td></tr></tbody></table></div>`:'<p class="note" style="text-align:center;padding:18px">No completed payment records found yet for this vendor.</p>';
+    const canDel=(CUR_USER&&CUR_USER.role==='admin')||SEC.perms.staffDelete;
+    el.innerHTML=P.length?`<div class="tw" style="max-height:36vh"><table><thead><tr><th>Paid On</th><th>Status</th><th>Invoice No.</th><th>Invoice Date</th><th>UTR</th><th>Narration</th><th class="num">Paid Amt</th>${canEdit||canDel?'<th>Actions</th>':''}</tr></thead><tbody>${P.map(({p,idx})=>{enrichPaidEntry(p);const utrTxt=p.utr||(p.utrs&&p.utrs.length?p.utrs.map(u=>u.utr).join(', '):'');return`<tr><td><b>${fd(p.at)}</b></td><td><span class="pill ${p.kind==='Part'?'amb':'ok'}">${KL[p.kind]||p.kind}</span></td><td>${esc(p.invNo||p.r.f[4])}</td><td>${fd(p.invDate||val(p.r,6))}</td><td>${utrTxt?`<span class="utr-code">${esc(utrTxt)}</span>`:'<span class="note">—</span>'}</td><td style="max-width:220px;color:var(--mut);font-size:12px">${esc(val(p.r,3)||'-')}</td><td class="num" style="color:var(--ok)"><b>${inr(p.paid)}</b></td>${canEdit||canDel?`<td><div class="act">${canEdit?`<button class="btn xs" onclick="editPaidModal(${idx},true)" title="Edit Paid Entry">${IC.edit} Edit</button><button class="btn xs inf" onclick="undoP(${idx},true)" title="Move back to Outstanding">${IC.undo} Restore</button>`:''}${canDel?`<button class="btn xs bad" onclick="delP(${idx},true)" title="Delete Paid Entry">${IC.trash}</button>`:''}</div></td>`:''}</tr>`;}).join('')}<tr class="tot"><td colspan="6">Total Completed Payments</td><td class="num">${inr(P.reduce((s,x)=>s+x.p.paid,0))}</td>${canEdit||canDel?'<td></td>':''}</tr></tbody></table></div>`:'<p class="note" style="text-align:center;padding:18px">No completed payment records found yet for this vendor.</p>';
   }else{
     const rows=[...R.map(e=>({dt:val(e.r,6)||e.due||'',inv:val(e.r,4),type:'Open Pending',cls:e.od>=0?'bad':'inf',amt:e.amt,note:e.od>=0?e.od+'d overdue':'Not yet due'})),...P.map(({p})=>({dt:p.at,inv:p.r.f[4],type:KL[p.kind]||'Paid',cls:'ok',amt:p.paid,note:'Cleared on '+fd(p.at)}))].sort((a,b)=>b.dt.localeCompare(a.dt));
     el.innerHTML=rows.length?`<div class="tw" style="max-height:36vh"><table><thead><tr><th>Date</th><th>Invoice No.</th><th>Entry Type</th><th>Status Note</th><th class="num">Amount</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${fd(x.dt)}</td><td><b>${esc(x.inv)}</b></td><td><span class="pill ${x.cls}">${esc(x.type)}</span></td><td style="color:var(--mut)">${esc(x.note)}</td><td class="num"><b>${inr(x.amt)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="note" style="text-align:center;padding:18px">No financial history available.</p>';
@@ -410,7 +411,7 @@ function pTab(){
       <td>${utrTxt?`<span class="utr-code">${esc(utrTxt)}</span>`:'<span class="note">—</span>'}</td>
       <td class="num"><b>${Math.round(x.p.paid).toLocaleString('en-IN')}</b></td>
       ${tds(x.e)}
-      <td><div class="act"><button class="btn xs inf" onclick="undoP(${x.i})" title="Move back to Outstanding">${IC.undo} Move back to Outstanding</button><button class="btn xs bad" onclick="delP(${x.i})" title="Delete">${IC.trash}</button></div></td>
+      <td><div class="act"><button class="btn xs" onclick="editPaidModal(${x.i})" title="Edit Payment Complete Entry">${IC.edit} Edit</button><button class="btn xs inf" onclick="undoP(${x.i})" title="Move back to Outstanding">${IC.undo} Move back to Outstanding</button><button class="btn xs bad" onclick="delP(${x.i})" title="Delete">${IC.trash}</button></div></td>
     </tr>`;
   });
   $('#pt').innerHTML=revHtml+(L.length?`<div class="tw" style="max-height:68vh"><table><thead><tr><th style="width:32px"><input id="paidChkAll" type="checkbox" class="row-chk" onchange="togPaidSelAll(this.checked)"></th><th>Paid On</th><th>Status</th><th>UTR</th><th class="num">Paid Amt</th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${h}</tbody></table></div><div id="paidBulkSlot"></div>`:'<p class="note" style="text-align:center;padding:16px">No matching records.</p>');
@@ -437,17 +438,69 @@ function restorePaidEntryToInv(p){
   }
   return r;
 }
-async function undoP(i){
+function editPaidModal(i,reopenPop=false){
   const p=S.paid[i];if(!p)return;
   enrichPaidEntry(p);
-  if(!await ask(`Move this invoice back to Outstanding?\n${p.vendor} · ${p.invNo} · ${inr(p.origAmt||p.paid)}`))return;
+  const vName=p.vendor||p.r?.f?.[2]||'';
+  modal(`
+    <h3>${IC.edit} Edit Payment Complete Entry</h3>
+    <div class="fg">
+      <label>Vendor Name<input id="epV" type="text" value="${esc(vName)}"></label>
+      <label>Invoice No.<input id="epInv" type="text" value="${esc(p.invNo||p.r?.f?.[4]||'')}"></label>
+      <label>Invoice Date<input id="epInvDt" type="date" value="${esc(isValidDate(p.invDate)?p.invDate:'')}"></label>
+      <label>Paid On Date<input id="epAt" type="date" value="${esc(isValidDate(p.at)?p.at:TODAY)}"></label>
+      <label>Paid Amount (₹)<input id="epAmt" type="number" step="any" value="${esc(p.paid||0)}"></label>
+      <label>Status<select id="epKind">
+        <option value="Full" ${p.kind==='Full'?'selected':''}>Paid (Full)</option>
+        <option value="Part" ${p.kind==='Part'?'selected':''}>Part Paid</option>
+        <option value="Manual" ${p.kind==='Manual'?'selected':''}>Marked Paid</option>
+      </select></label>
+      <label>UTR Number (Optional)<input id="epUtr" type="text" value="${esc(p.utr||'')}" placeholder="Leave blank if no UTR"></label>
+      <label>Narration / Remark<input id="epNarr" type="text" value="${esc(val(p.r,3)||'')}"></label>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin:0">
+      <button class="btn" onclick="${reopenPop?`openVendor360('${esc(vName)}','paid')`:'closeModal()'}">Cancel</button>
+      <button class="btn pri" onclick="savePaidEdit(${i},${reopenPop?'true':'false'})">${IC.check} Save Changes</button>
+    </div>
+  `,false);
+}
+function savePaidEdit(i,reopenPop=false){
+  const p=S.paid[i];if(!p)return;
+  enrichPaidEntry(p);
+  const oldDesc=`${p.vendor} · ${p.invNo} · ${inr(p.paid)} · UTR:${p.utr||'—'}`;
+  const nv=($('#epV')?.value||'').trim()||p.vendor;
+  const nInv=($('#epInv')?.value||'').trim()||p.invNo;
+  const nInvDt=$('#epInvDt')?.value||p.invDate;
+  const nAt=$('#epAt')?.value||p.at||TODAY;
+  const nAmt=+($('#epAmt')?.value||0);
+  const nKind=$('#epKind')?.value||p.kind||'Manual';
+  const nUtr=($('#epUtr')?.value||'').trim().toUpperCase();
+  const nNarr=($('#epNarr')?.value||'').trim();
+  p.vendor=nv;p.invNo=nInv;p.invDate=nInvDt;p.at=nAt;p.paid=nAmt;p.kind=nKind;p.utr=nUtr;
+  p.normKey=buildStableKeyBase(nv,nInv,nInvDt);
+  if(p.r&&Array.isArray(p.r.f)){
+    p.r.f[2]=nv;p.r.f[4]=nInv;if(nInvDt)p.r.f[6]=nInvDt;p.r.f[3]=nNarr;
+    if(p.r.ed){delete p.r.ed[2];delete p.r.ed[4];delete p.r.ed[6];delete p.r.ed[3];}
+  }
+  sv();
+  addLog('Edited Paid Entry',`${nv} · ${nInv} (${inr(nAmt)})`);
+  addAudit('Edited Paid Entry',`${nv} · ${nInv}`,oldDesc,`${nv} · ${nInv} · ${inr(nAmt)} · UTR:${nUtr||'—'}`);
+  if(reopenPop){render();openVendor360(nv,'paid');}else{closeModal();render();}
+  toast('Payment Complete record updated');
+}
+async function undoP(i,reopenPop=false){
+  const p=S.paid[i];if(!p)return;
+  enrichPaidEntry(p);
+  const vName=p.vendor||p.r?.f?.[2]||'';
+  if(!await ask(`Move this invoice back to Outstanding?\n${vName} · ${p.invNo} · ${inr(p.origAmt||p.paid)}`))return;
   const restoredR=restorePaidEntryToInv(p);
   S.paid.splice(i,1);PAID_SEL.delete(i);sv();
-  addLog('Moved Back to Outstanding',`${p.vendor} · ${p.invNo} (${inr(p.origAmt||p.paid)})`);
-  addAudit('Reverse to Outstanding',`${p.vendor} · ${p.invNo}`,`Payment Complete (${inr(p.paid)})`,`Outstanding (${inr(p.origAmt||p.paid)})`);
+  addLog('Moved Back to Outstanding',`${vName} · ${p.invNo} (${inr(p.origAmt||p.paid)})`);
+  addAudit('Reverse to Outstanding',`${vName} · ${p.invNo}`,`Payment Complete (${inr(p.paid)})`,`Outstanding (${inr(p.origAmt||p.paid)})`);
   render();
+  if(reopenPop)openVendor360(vName,'open');
   if(typeof pushUndo==='function'){
-    pushUndo(`Moved ${p.vendor} · ${p.invNo} back to Outstanding`,()=>{
+    pushUndo(`Moved ${vName} · ${p.invNo} back to Outstanding`,()=>{
       const idx=S.inv.indexOf(restoredR);if(idx>=0)S.inv.splice(idx,1);
       S.paid.splice(Math.min(i,S.paid.length),0,p);
       sv();render();toast('Undid Move Back to Outstanding');
@@ -482,7 +535,7 @@ async function bulkUndoPaid(){
     });
   }else{toast(`${snap.length} invoice(s) restored to Outstanding`);}
 }
-async function delP(i){if(await ask('Permanently delete this payment record?')){const p=S.paid[i];S.paid.splice(i,1);PAID_SEL.delete(i);addAudit('Deleted Paid Record',`${p?.vendor||p?.r?.f?.[2]||''} · ${p?.invNo||p?.r?.f?.[4]||''}`,inr(p?.paid||0),'Deleted');sv();render();toast('Record deleted')}}
+async function delP(i,reopenPop=false){const p=S.paid[i];if(!p)return;const vName=p.vendor||p.r?.f?.[2]||'';if(await ask('Permanently delete this payment record?\n'+vName+' · '+(p.invNo||p.r?.f?.[4]||''))){S.paid.splice(i,1);PAID_SEL.delete(i);addAudit('Deleted Paid Record',`${vName} · ${p.invNo||p.r?.f?.[4]||''}`,inr(p.paid||0),'Deleted');sv();render();if(reopenPop)openVendor360(vName,'paid');toast('Record deleted')}}
 function expPaid(){
   const L=pList();
   if(!L.length){toast('No payment records to export');return;}

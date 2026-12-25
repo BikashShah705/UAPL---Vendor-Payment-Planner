@@ -53,39 +53,89 @@ function vDisplayScore(name) {
   return sc;
 }
 
+function extractVendorStateTag(name) {
+  const s = String(name || '').toLowerCase();
+  const tags = [
+    ['mh', /(\(\s*mh\s*\)|[-–]\s*mh\b|\bmaharashtra\b|\bmah\b|\bmum\b|\bmumbai\b|\bpune\b)/i],
+    ['tn', /(\(\s*tn\s*\)|[-–]\s*tn\b|\btamil\s*nadu\b|\bchennai\b)/i],
+    ['hr', /(\(\s*hr\s*\)|[-–]\s*hr\b|\bharyana\b|\bgurgaon\b|\bgurugram\b)/i],
+    ['up', /(\(\s*up\s*\)|[-–]\s*up\b|\buttar\s*pradesh\b)/i],
+    ['ka', /(\(\s*ka\s*\)|[-–]\s*ka\b|\bkarnataka\b|\bkarantaka\b|\bbangalore\b|\bbengaluru\b|\bblr\b)/i],
+    ['dl', /(\(\s*dl\s*\)|[-–]\s*dl\b|\bdelhi\b)/i],
+    ['wb', /(\(\s*wb\s*\)|[-–]\s*wb\b|\bwest\s*bengal\b|\bkolkata\b)/i],
+    ['gj', /(\(\s*gj\s*\)|[-–]\s*gj\b|\bgujarat\b|\bahmedabad\b)/i],
+    ['hyd', /(\(\s*hyd\s*\)|[-–]\s*hyd\b|\bhyderabad\b|\btelangana\b)/i],
+    ['gw', /(\(\s*gw\s*\)|[-–]\s*gw\b|\bguwahati\b)/i]
+  ];
+  for (const [code, rx] of tags) {
+    if (rx.test(s)) return code;
+  }
+  return '';
+}
+
 function buildVendorCanonMap(extraNames = []) {
   const fMap = new Map(); // fuzzyKey -> canonicalName
-  const register = (raw, forceMaster = false) => {
+  const tagMap = new Map(); // fuzzyKey -> stateTag
+  const masterFks = new Set();
+
+  // Pass 1: Register ALL Vendor Master entries first without cross-merging distinct Master vendors
+  S.master.forEach(m => {
+    const clean = String(m.v || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    const fk = vFuzzyKey(clean);
+    if (!fk) return;
+    masterFks.add(fk);
+    const target = (SEC.vAliases && SEC.vAliases[fk]) ? SEC.vAliases[fk] : clean;
+    fMap.set(fk, target);
+    tagMap.set(fk, extractVendorStateTag(target));
+  });
+
+  const findSafeTypoMatch = (fk, stTag) => {
+    // Only allow single-character typo merge (maxD = 1) for long keys (>=10 chars), same first 4 chars, and IDENTICAL state/branch tag
+    if (fk.length < 10) return null;
+    for (const [ek, ev] of fMap.entries()) {
+      if (ek.length >= 10 && ek.slice(0, 4) === fk.slice(0, 4)) {
+        const eTag = tagMap.get(ek) || '';
+        if (stTag !== eTag) continue; // NEVER merge (TN) into (MH) or (UP) into (HR)!
+        if (vEditDist(fk, ek) <= 1) return ev;
+      }
+    }
+    return null;
+  };
+
+  const register = (raw) => {
     const clean = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!clean) return clean;
     const fk = vFuzzyKey(clean);
     if (!fk) return clean;
+    const stTag = extractVendorStateTag(clean);
     if (SEC.vAliases && SEC.vAliases[fk]) {
       fMap.set(fk, SEC.vAliases[fk]);
+      tagMap.set(fk, extractVendorStateTag(SEC.vAliases[fk]));
       return SEC.vAliases[fk];
     }
     if (fMap.has(fk)) {
-      if (forceMaster) fMap.set(fk, clean);
-      else if (vDisplayScore(clean) > vDisplayScore(fMap.get(fk))) fMap.set(fk, clean);
+      if (!masterFks.has(fk) && vDisplayScore(clean) > vDisplayScore(fMap.get(fk))) {
+        fMap.set(fk, clean);
+        tagMap.set(fk, stTag);
+      }
       return fMap.get(fk);
     }
-    // Check minor typo match (only for keys >= 6 chars sharing same first 3 chars)
-    if (fk.length >= 6) {
-      const maxD = fk.length >= 12 ? 2 : 1;
-      for (const [ek, ev] of fMap.entries()) {
-        if (ek.length >= 6 && ek.slice(0, 3) === fk.slice(0, 3) && vEditDist(fk, ek) <= maxD) {
-          fMap.set(fk, ev);
-          return ev;
-        }
-      }
+    const typoMatch = findSafeTypoMatch(fk, stTag);
+    if (typoMatch) {
+      fMap.set(fk, typoMatch);
+      tagMap.set(fk, extractVendorStateTag(typoMatch));
+      return typoMatch;
     }
     fMap.set(fk, clean);
+    tagMap.set(fk, stTag);
     return clean;
   };
-  S.master.forEach(m => register(m.v, true));
-  S.inv.forEach(r => register(r.f[2], false));
-  S.paid.forEach(p => register(p.r?.f?.[2], false));
-  extraNames.forEach(n => register(n, false));
+
+  S.inv.forEach(r => register(r.f[2]));
+  S.paid.forEach(p => register(p.r?.f?.[2]));
+  extraNames.forEach(n => register(n));
+
   return {
     resolve(raw) {
       const clean = String(raw || '').replace(/\s+/g, ' ').trim();
@@ -93,16 +143,15 @@ function buildVendorCanonMap(extraNames = []) {
       const fk = vFuzzyKey(clean);
       if (SEC.vAliases && SEC.vAliases[fk]) return SEC.vAliases[fk];
       if (fMap.has(fk)) return fMap.get(fk);
-      if (fk.length >= 6) {
-        const maxD = fk.length >= 12 ? 2 : 1;
-        for (const [ek, ev] of fMap.entries()) {
-          if (ek.length >= 6 && ek.slice(0, 3) === fk.slice(0, 3) && vEditDist(fk, ek) <= maxD) {
-            fMap.set(fk, ev);
-            return ev;
-          }
-        }
+      const stTag = extractVendorStateTag(clean);
+      const typoMatch = findSafeTypoMatch(fk, stTag);
+      if (typoMatch) {
+        fMap.set(fk, typoMatch);
+        tagMap.set(fk, extractVendorStateTag(typoMatch));
+        return typoMatch;
       }
       fMap.set(fk, clean);
+      tagMap.set(fk, stTag);
       return clean;
     }
   };
@@ -287,7 +336,7 @@ parseOut = function (wb) {
         return String(v).trim();
       });
       if (f[2] && !f[4] && f[5] === '') cat = f[2];
-      if (!f[2] || !f[4] || f[5] === '' || /total/i.test(f[2])) continue;
+      if (!f[2] || !f[4] || f[5] === '' || /^(grand\s*)?(sub-?\s*)?total\b/i.test(f[2].trim())) continue;
       rawNames.push(f[2]);
       const autoLd = detectLoadedInRawRow(r, skipIdxs);
       if (autoLd) autoLd.amt = +f[5] || 0;
@@ -470,7 +519,9 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
       n.ld = Object.assign({ by: (CUR_USER && CUR_USER.email) || 'sheet', approvedBy: '', approvedAt: '' }, n._autoLd);
       autoLdCnt++;
     } else if (prevLoaded.has(n.k)) {
-      n.ld = prevLoaded.get(n.k);
+      n.ld = Object.assign({}, prevLoaded.get(n.k));
+      const curAmt = +n.f[5] || 0;
+      if (curAmt > 0 && (+n.ld.amt || 0) > curAmt) n.ld.amt = curAmt;
     }
     delete n._autoLd;
   });

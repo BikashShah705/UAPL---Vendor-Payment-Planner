@@ -179,13 +179,20 @@ function addAudit(action,target='',oldVal='',newVal=''){
 }
 function reconcilePaidWithInv(showToast=true){
   if(!Array.isArray(S.paid)||!Array.isArray(S.inv)||!S.paid.length||!S.inv.length)return {restored:0,review:0};
-  const invByKey=new Map(), invByBase=new Map();
+  const invByKey=new Map(), invByBase=new Map(), invByInvDtAmt=new Map();
+  const isSpecificInvNo=inv=>{const n=normKeyPart(inv);return n.length>=3 && n!=='multiple invoices';};
   S.inv.forEach(r=>{
+    const amt=+val(r,5)||0;
+    if(amt<=0)return;
     const k=getInvStableKey(r);
-    const b=buildStableKeyBase(r.f?.[2],r.f?.[4],pd(r.f?.[6]));
-    if(+val(r,5)>0){
-      invByKey.set(k,r);
-      if(!invByBase.has(b))invByBase.set(b,r);
+    const invNo=val(r,4);
+    const invDt=pd(val(r,6));
+    const b=buildStableKeyBase(r.f?.[2],invNo,invDt);
+    invByKey.set(k,r);
+    if(!invByBase.has(b))invByBase.set(b,r);
+    if(isSpecificInvNo(invNo) && isValidDate(invDt)){
+      const ida=normKeyPart(invNo)+'|'+invDt+'|'+Math.round(amt);
+      if(!invByInvDtAmt.has(ida))invByInvDtAmt.set(ida,r);
     }
   });
   const keptPaid=[];
@@ -195,7 +202,12 @@ function reconcilePaidWithInv(showToast=true){
   S.paid.forEach(p=>{
     enrichPaidEntry(p);
     const base=buildStableKeyBase(p.vendor,p.invNo,p.invDate);
-    const match=invByKey.get(p.normKey)||invByBase.get(base);
+    let match=invByKey.get(p.normKey)||invByBase.get(base);
+    if(!match && isSpecificInvNo(p.invNo) && isValidDate(p.invDate)){
+      const ida1=normKeyPart(p.invNo)+'|'+p.invDate+'|'+Math.round(+p.origAmt||+p.paid||0);
+      const ida2=normKeyPart(p.invNo)+'|'+p.invDate+'|'+Math.round(+p.paid||0);
+      match=invByInvDtAmt.get(ida1)||invByInvDtAmt.get(ida2);
+    }
     if(match && (+val(match,5)||0)>0){
       if(!hasPaidUtr(p)){
         restored++;
@@ -291,7 +303,7 @@ function parseOut(wb){
     for(let i=h+1;i<R.length;i++){
       const r=R[i],f=COLS.map((c,j)=>{const v=ix[j]<0?'':r[ix[j]];if(c[1]==='d')return pd(v);if(c[1]==='n'){const x=parseFloat(String(v).replace(/,/g,''));return v===''||isNaN(x)?'':x}return String(v).trim()});
       if(f[2]&&!f[4]&&f[5]==='')cat=f[2];
-      if(!f[2]||!f[4]||f[5]===''||/total/i.test(f[2]))continue;
+      if(!f[2]||!f[4]||f[5]===''||/^(grand\s*)?(sub-?\s*)?total\b/i.test(f[2].trim()))continue;
       out.push({f,cat,ed:{}})
     }
   }

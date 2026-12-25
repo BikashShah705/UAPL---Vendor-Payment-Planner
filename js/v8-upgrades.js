@@ -771,3 +771,66 @@ openVendor360 = function (vName, tab = 'open') {
     headRow.insertAdjacentHTML('afterbegin', `<button class="btn sm btn-v360-rem" data-v="${esc(vName)}" onclick="openVendorReminderModal(this.dataset.v)">💬 Reminder</button>`);
   }
 };
+
+
+// --- 1-CLICK DUPLICATE & CROSS-VENDOR PAID CLEANER ---
+async function v8CleanDuplicatesAndReconcile() {
+  const beforeInv = S.inv.length, beforePaid = S.paid.length;
+  // 1. Deduplicate exact duplicate rows in S.inv (same vendor + invNo + invDate + amount)
+  const seenInv = new Set();
+  const cleanInv = [];
+  let dupInvRemoved = 0, ldCapped = 0;
+  S.inv.forEach(r => {
+    const sig = buildStableKeyBase(r.f?.[2], val(r, 4), pd(val(r, 6))) + '|' + Math.round(+val(r, 5) || 0);
+    if (seenInv.has(sig)) {
+      dupInvRemoved++;
+      return;
+    }
+    seenInv.add(sig);
+    if (r.ld && r.ld.on) {
+      const curAmt = +val(r, 5) || 0;
+      if (curAmt > 0 && (+r.ld.amt || 0) > curAmt) {
+        r.ld.amt = curAmt;
+        ldCapped++;
+      }
+    }
+    cleanInv.push(r);
+  });
+  S.inv = cleanInv;
+  assignStableKeys(S.inv);
+
+  // 2. Deduplicate exact duplicate entries in S.paid
+  const seenPaid = new Set();
+  const cleanPaid = [];
+  let dupPaidRemoved = 0;
+  S.paid.forEach(p => {
+    enrichPaidEntry(p);
+    const sig = buildStableKeyBase(p.vendor, p.invNo, p.invDate) + '|' + Math.round(+p.paid || 0) + '|' + (p.utr || '');
+    if (seenPaid.has(sig)) {
+      dupPaidRemoved++;
+      return;
+    }
+    seenPaid.add(sig);
+    cleanPaid.push(p);
+  });
+  S.paid = cleanPaid;
+
+  // 3. Run upgraded cross-vendor reconcile (removes unpaid invoices stuck in Payment Complete)
+  const rec = reconcilePaidWithInv(false);
+
+  if (!dupInvRemoved && !dupPaidRemoved && !rec.restored && !ldCapped) {
+    toast('Database is already 100% clean — zero duplicates or stuck Paid entries!');
+    return;
+  }
+  sv();
+  const summary = [
+    dupInvRemoved ? `${dupInvRemoved} duplicate Outstanding removed` : '',
+    dupPaidRemoved ? `${dupPaidRemoved} duplicate Paid removed` : '',
+    rec.restored ? `${rec.restored} stuck Paid auto-reconciled` : '',
+    ldCapped ? `${ldCapped} Loaded amounts synced` : ''
+  ].filter(Boolean).join(' · ');
+  addLog('Clean Duplicates & Reconcile', summary);
+  addAudit('Clean Duplicates & Reconcile', `Inv ${beforeInv}→${S.inv.length}, Paid ${beforePaid}→${S.paid.length}`, '', summary);
+  toast(summary);
+  render();
+}
