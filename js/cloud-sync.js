@@ -9,10 +9,39 @@ function setCloudUI(state,tip=''){
 function normalizeState(d){
   if(!d)return;
   if(d.S){
-    S.inv=Array.isArray(d.S.inv)?d.S.inv.map(r=>({f:Array.isArray(r.f)?r.f:[],cat:r.cat||'',k:r.k||'',ed:r.ed||{}})):[];
-    S.paid=Array.isArray(d.S.paid)?d.S.paid.map(p=>({at:p.at||TODAY,kind:p.kind||'Full',paid:+p.paid||0,r:{f:Array.isArray(p.r?.f)?p.r.f:[],cat:p.r?.cat||'',k:p.r?.k||'',ed:p.r?.ed||{}}})):[];
+    S.inv=Array.isArray(d.S.inv)?d.S.inv.map(r=>{
+      const o={f:Array.isArray(r.f)?r.f:[],cat:r.cat||'',k:r.k||'',ed:r.ed||{}};
+      if(r.ld)o.ld=r.ld;
+      if(r.gst!=null)o.gst=r.gst;
+      if(r.tdsRate!=null)o.tdsRate=r.tdsRate;
+      if(r.tdsAmt!=null)o.tdsAmt=r.tdsAmt;
+      if(r.netPayable!=null)o.netPayable=r.netPayable;
+      if(Array.isArray(r.utrs)&&r.utrs.length)o.utrs=r.utrs;
+      return o;
+    }):[];
+    assignStableKeys(S.inv);
+    S.paid=Array.isArray(d.S.paid)?d.S.paid.map(p=>enrichPaidEntry({
+      at:p.at||TODAY,
+      kind:p.kind||'Full',
+      paid:+p.paid||0,
+      vendor:p.vendor||'',
+      invNo:p.invNo||'',
+      invDate:p.invDate||'',
+      origAmt:p.origAmt,
+      normKey:p.normKey||'',
+      utr:p.utr||'',
+      utrs:Array.isArray(p.utrs)?p.utrs:[],
+      by:p.by||'',
+      r:{f:Array.isArray(p.r?.f)?p.r.f:[],cat:p.r?.cat||'',k:p.r?.k||'',ed:p.r?.ed||{}}
+    })):[];
     S.master=Array.isArray(d.S.master)?d.S.master.map(m=>({v:m.v||'',s:Array.isArray(m.s)?m.s:[],d:m.d||{}})):[];
     S.asof=d.S.asof||'';
+    S.versions=Array.isArray(d.S.versions)?d.S.versions.slice(0,12):[];
+    S.audit=Array.isArray(d.S.audit)?d.S.audit.slice(0,500):[];
+    S.needsReview=Array.isArray(d.S.needsReview)?d.S.needsReview.slice(0,200):[];
+    S.templates=(d.S.templates&&typeof d.S.templates==='object')?d.S.templates:{};
+    S.lastBackup=d.S.lastBackup||'';
+    reconcilePaidWithInv(false);
   }
   if(d.SEC){SEC=Object.assign({},UG_DEF,d.SEC);SEC.perms=Object.assign({},UG_DEF.perms,d.SEC.perms||{});delete SEC.users;delete SEC.passkey;if(!Array.isArray(SEC.logs))SEC.logs=[];}
 }

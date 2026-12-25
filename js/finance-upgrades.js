@@ -34,6 +34,8 @@ normalizeState = function (d) {
       ref: u.ref || '',
       sheet: u.sheet || ''
     })) : [];
+    if (Array.isArray(S.paid)) S.paid.forEach(p => enrichPaidEntry(p));
+    reconcilePaidWithInv(false);
   }
 };
 
@@ -198,8 +200,12 @@ async function upUtr(e) {
     S.utr.sort((a, b) => (b.dt || '').localeCompare(a.dt || ''));
     LS.s('utr', S.utr);
     addLog('UTR Sheet Uploaded', `${f.name} (+${added} new, ${updated} existing)`);
+    addAudit('UTR Sheet Uploaded', f.name, '', `+${added} new, ${updated} existing`);
     toast(`UTR Synced: +${added} new · ${updated} matched`);
     render();
+    if (incoming.length > 0 && typeof openUtrMatchSuggestions === 'function') {
+      openUtrMatchSuggestions(incoming);
+    }
   } catch (err) { toast('Could not read UTR file'); }
 }
 
@@ -242,13 +248,18 @@ function saveLoaded(idx) {
   const on = $('#ldOn').value === '1';
   if (!on) { delete r.ld; }
   else {
+    const prevLd = r.ld ? Object.assign({}, r.ld) : null;
     r.ld = {
       on: true,
       dt: $('#ldDt').value || TODAY,
       amt: +$('#ldAmt').value || (+val(r, 5) || 0),
       batch: $('#ldBatch').value.trim() || ('Batch ' + fd(TODAY)),
-      note: $('#ldNote').value.trim()
+      note: $('#ldNote').value.trim(),
+      by: (CUR_USER && CUR_USER.email) ? CUR_USER.email : 'system',
+      approvedBy: prevLd && prevLd.approvedBy ? prevLd.approvedBy : '',
+      approvedAt: prevLd && prevLd.approvedAt ? prevLd.approvedAt : ''
     };
+    addAudit('Loaded for Payment', `${r.f[2]} · ${val(r, 4)}`, prevLd ? (prevLd.batch || 'Loaded') : 'Outstanding', `${r.ld.batch} (${inr(r.ld.amt)})`);
   }
   sv(); closeModal();
   addLog(on ? 'Marked Loaded' : 'Unloaded Payment', `${r.f[2]} · ${val(r, 4)}`);
@@ -277,14 +288,28 @@ function bulkMarkLoaded() {
 
 function commitBulkLoaded() {
   const dt = $('#bldDt').value || TODAY, batch = $('#bldBatch').value.trim() || ('Batch ' + fd(TODAY)), note = $('#bldNote').value.trim();
+  const by = (CUR_USER && CUR_USER.email) ? CUR_USER.email : 'system';
+  const prevSnap = [];
   let cnt = 0;
   [...SEL].forEach(i => {
     const r = S.inv[i];
-    if (r) { r.ld = { on: true, dt, amt: +val(r, 5) || 0, batch, note }; cnt++; }
+    if (r) {
+      prevSnap.push({ r, prev: r.ld ? Object.assign({}, r.ld) : null });
+      r.ld = { on: true, dt, amt: +val(r, 5) || 0, batch, note, by, approvedBy: '', approvedAt: '' };
+      cnt++;
+    }
   });
   SEL.clear(); sv(); closeModal();
   addLog('Bulk Loaded for Bank', `${cnt} invoices · ${batch}`);
-  toast(`${cnt} invoices added to Loaded Queue`);
+  addAudit('Bulk Loaded', `${cnt} invoices`, 'Outstanding', batch);
+  if (typeof pushUndo === 'function' && prevSnap.length) {
+    pushUndo(`Bulk loaded ${cnt} invoice(s)`, () => {
+      prevSnap.forEach(({ r, prev }) => { if (prev) r.ld = prev; else delete r.ld; });
+      sv(); render(); toast('Undid Bulk Load');
+    });
+  } else {
+    toast(`${cnt} invoices added to Loaded Queue`);
+  }
   render();
 }
 
@@ -310,8 +335,11 @@ function settleLoadedWithUtr(idx) {
 function commitSettleLoaded(idx) {
   const r = S.inv[idx]; if (!r) return;
   const dt = $('#spDt').value || TODAY, amt = +$('#spAmt').value || (+val(r, 5) || 0), mode = $('#spMode').value, utr = $('#spUtr').value.trim().toUpperCase();
+  const prevLd = r.ld ? Object.assign({}, r.ld) : null;
   delete r.ld;
-  S.paid.unshift({ r, at: dt, kind: 'Manual', paid: amt, utr });
+  const entry = makePaidEntry(r, 'Manual', amt, dt, utr);
+  if (utr) entry.utrs = [{ utr, dt, amt, mode }];
+  S.paid.unshift(entry);
   S.inv.splice(idx, 1);
   if (utr) {
     S.utr.unshift({ id: utr + '|' + Math.round(amt) + '|' + dt, dt, mode, utr, desc: `${mode}-${r.f[2]}-${utr}`, amt, v: r.f[2], ref: val(r, 4), sheet: 'Manual' });
@@ -319,7 +347,36 @@ function commitSettleLoaded(idx) {
   }
   SEL.clear(); sv(); closeModal();
   addLog('Settled Loaded Payment', `${r.f[2]} · ${inr(amt)}${utr ? ' · ' + utr : ''}`);
-  toast('Payment completed' + (utr ? ' & UTR saved!' : '!'));
+  addAudit('Mark Paid (Loaded)', `${r.f[2]} · ${val(r, 4)}`, 'Loaded (' + inr(+val(r, 5) || 0) + ')', 'Paid ' + inr(amt) + (utr ? ' · UTR ' + utr : ''));
+  if (typeof pushUndo === 'function') {
+    pushUndo(`Settled ${r.f[2]} · ${val(r, 4)}`, () => {
+      const pi = S.paid.indexOf(entry);
+      if (pi >= 0) S.paid.splice(pi, 1);
+      if (prevLd) r.ld = prevLd;
+      S.inv.splice(Math.min(idx, S.inv.length), 0, r);
+      sv(); render(); toast('Undid payment settlement');
+    });
+  } else {
+    toast('Payment completed' + (utr ? ' & UTR saved!' : '!'));
+  }
+  render();
+}
+
+function approveLoaded(idx) {
+  const r = S.inv[idx]; if (!r || !r.ld) return;
+  const me = (CUR_USER && CUR_USER.email) ? CUR_USER.email : '';
+  const isAdm = CUR_USER && CUR_USER.role === 'admin';
+  if (!isAdm && !(SEC.perms && SEC.perms.checkerApprove)) { toast('Only Admin or authorized Checker can approve'); return; }
+  if (r.ld.by && me && r.ld.by.toLowerCase() === me.toLowerCase() && !isAdm) {
+    toast('Maker-Checker rule: A different user must approve this payment');
+    return;
+  }
+  r.ld.approvedBy = me || 'admin';
+  r.ld.approvedAt = TODAY;
+  sv();
+  addLog('Approved Loaded Payment', `${r.f[2]} · ${val(r, 4)} by ${r.ld.approvedBy}`);
+  addAudit('Checker Approved', `${r.f[2]} · ${val(r, 4)}`, 'Maker: ' + (r.ld.by || '—'), 'Approved by ' + r.ld.approvedBy);
+  toast('Approved for bank release');
   render();
 }
 
@@ -356,20 +413,28 @@ function rLoad() {
     </div>
     <div class="tw" style="max-height:64vh">
       <table>
-        <thead><tr><th>Loaded Date</th><th>Batch</th><th>Vendor Name</th><th>Site</th><th>Invoice No.</th><th>Note</th><th class="num">Invoice Amt</th><th class="num">Loaded Amt</th>${canEdit ? '<th>Actions</th>' : ''}</tr></thead>
+        <thead><tr><th>Loaded Date</th><th>Batch</th><th>Vendor Name</th><th>Site</th><th>Invoice No.</th><th>Invoice Date</th><th>Approval</th><th>Note</th><th class="num">Invoice Amt</th><th class="num">Loaded Amt</th>${canEdit ? '<th>Actions</th>' : ''}</tr></thead>
         <tbody>
-          ${filtered.map(e => `<tr class="is-loaded">
+          ${filtered.map(e => {
+            const appr = e.r.ld.approvedBy;
+            const me = (CUR_USER && CUR_USER.email) || '';
+            const isAdm = CUR_USER && CUR_USER.role === 'admin';
+            const canApprove = !appr && (isAdm || (SEC.perms && SEC.perms.checkerApprove && (!e.r.ld.by || e.r.ld.by.toLowerCase() !== me.toLowerCase())));
+            return `<tr class="is-loaded">
             <td><b>${fd(e.r.ld.dt)}</b></td>
             <td><span class="pill ld">${esc(e.r.ld.batch || 'Loaded')}</span></td>
             <td><a class="v-link" data-v="${esc(e.v)}" onclick="openVendor360(this.dataset.v)">${esc(e.v)}</a></td>
             <td><span class="pill site">${esc(e.site)}</span></td>
             <td><b>${esc(val(e.r, 4))}</b></td>
+            <td style="white-space:nowrap">${esc(fd(val(e.r, 6)) || '—')}</td>
+            <td>${appr ? `<span class="pill ok" title="Approved on ${esc(fd(e.r.ld.approvedAt))}">✓ ${esc(appr.split('@')[0])}</span>` : `<span class="pill amb" title="Loaded by ${esc(e.r.ld.by || 'user')}">Pending</span>`}</td>
             <td style="color:var(--mut);font-size:12px">${esc(e.r.ld.note || '-')}</td>
             <td class="num">${inr(e.amt)}</td>
             <td class="num"><b>${inr(+e.r.ld.amt || e.amt)}</b></td>
-            ${canEdit ? `<td><div class="act"><button class="btn xs" onclick="editLoadedModal(${e.i})" title="Edit Loaded Details">${IC.edit} Edit</button><button class="btn xs ok" onclick="settleLoadedWithUtr(${e.i})" title="Mark Paid + UTR">${IC.check} Paid + UTR</button></div></td>` : ''}
-          </tr>`).join('')}
-          <tr class="tot"><td colspan="6">Total Loaded for Payment</td><td class="num">${inr(sum(filtered))}</td><td class="num">${inr(totLd)}</td>${canEdit ? '<td></td>' : ''}</tr>
+            ${canEdit ? `<td><div class="act">${canApprove ? `<button class="btn xs inf" onclick="approveLoaded(${e.i})" title="Checker Approve">✓ Approve</button>` : ''}<button class="btn xs" onclick="editLoadedModal(${e.i})" title="Edit Loaded Details">${IC.edit} Edit</button><button class="btn xs ok" onclick="settleLoadedWithUtr(${e.i})" title="Mark Paid + UTR">${IC.check} Paid + UTR</button></div></td>` : ''}
+          </tr>`;
+          }).join('')}
+          <tr class="tot"><td colspan="8">Total Loaded for Payment</td><td class="num">${inr(sum(filtered))}</td><td class="num">${inr(totLd)}</td>${canEdit ? '<td></td>' : ''}</tr>
         </tbody>
       </table>
     </div>
@@ -379,7 +444,31 @@ function rLoad() {
 function expLoaded() {
   const R = enr().filter(e => e.r.ld && e.r.ld.on);
   if (!R.length) { toast('No loaded invoices'); return; }
-  wbk([['Loaded Payment Queue', [['Loaded Date', 'Batch', 'Vendor Name', 'Site', 'Invoice No.', 'Invoice Amt', 'Loaded Amt', 'Note'], ...R.map(e => [fd(e.r.ld.dt), e.r.ld.batch || '', e.v, e.site, val(e.r, 4), e.amt, +e.r.ld.amt || e.amt, e.r.ld.note || ''])]]], `Loaded_Bank_Queue_${TODAY}.xlsx`);
+  const hdr = ['Loaded Date', 'Batch', 'Vendor Name', 'Site', 'Invoice No.', 'Invoice Date', 'Overdue Days', 'Invoice Amt', 'Loaded Amt', 'Approved By', 'Note'];
+  const rows = [hdr];
+  const overdueRows = [];
+  R.forEach((e, idx) => {
+    if (e.od > 0) overdueRows.push(idx + 1);
+    rows.push([
+      fd(e.r.ld.dt),
+      e.r.ld.batch || '',
+      e.v,
+      e.site,
+      val(e.r, 4),
+      fd(val(e.r, 6)),
+      e.od > -9000 ? e.od : '',
+      Math.round(e.amt),
+      Math.round(+e.r.ld.amt || e.amt),
+      e.r.ld.approvedBy || 'Pending',
+      e.r.ld.note || ''
+    ]);
+  });
+  wbkStyled([['Loaded Payment Queue', rows, {
+    amtCols: [7, 8],
+    dateCols: [0, 5],
+    siteCol: 3,
+    overdueRows
+  }]], `Loaded_Bank_Queue_${TODAY}.xlsx`);
 }
 
 // 9. Render 'UTR Register' Tab + Manual Add/Edit UTR

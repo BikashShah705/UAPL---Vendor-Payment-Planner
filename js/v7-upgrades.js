@@ -35,20 +35,59 @@ function v7Preview(rows, src) {
 const _v7Ingest = ingestOutRows;
 ingestOutRows = async function (rows, sourceName, opts = {}) {
   if (!opts.isAuto && rows && rows.length) {
-    if (!await ask(v7Preview(rows, sourceName))) { toast('Upload cancelled — nothing changed'); return false; }
+    assignStableKeys(S.inv);
+    assignStableKeys(rows);
+    const nw = new Map(rows.map(r => [r.k, r]));
+    const hasDiffs = S.inv.some(o => {
+      const n = nw.get(o.k);
+      return !n || ((+val(o, 5) || 0) - (+n.f[5] || 0)) > 1;
+    });
+    // If there are missing/reduced rows, openDiffPreviewModal handles full interactive confirmation
+    if (!hasDiffs) {
+      if (!await ask(v7Preview(rows, sourceName))) { toast('Upload cancelled — nothing changed'); return false; }
+    }
   }
   return _v7Ingest(rows, sourceName, opts);
 };
 
 function v7Issues() {
   const R = enr(), hasM = S.master.length > 0;
+  const dupCounts = new Map();
+  R.forEach(e => {
+    const key = normKeyPart(e.v) + '|' + normKeyPart(val(e.r, 4));
+    dupCounts.set(key, (dupCounts.get(key) || 0) + 1);
+  });
+  const nearDupSet = new Set();
+  const byVA = new Map();
+  R.forEach(e => {
+    const k = normKeyPart(e.v) + '|' + Math.round(e.amt);
+    if (!byVA.has(k)) byVA.set(k, []);
+    byVA.get(k).push(e);
+  });
+  byVA.forEach(arr => {
+    if (arr.length < 2) return;
+    for (let a = 0; a < arr.length; a++) {
+      for (let b = a + 1; b < arr.length; b++) {
+        const d1 = Date.parse(val(arr[a].r, 6) || arr[a].due || '');
+        const d2 = Date.parse(val(arr[b].r, 6) || arr[b].due || '');
+        if (!isNaN(d1) && !isNaN(d2) && Math.abs(d1 - d2) <= 3 * 864e5) {
+          nearDupSet.add(arr[a].i);
+          nearDupSet.add(arr[b].i);
+        }
+      }
+    }
+  });
   const defs = [
     ['baddate', 'Invalid or missing due date', 'Treated as "Not yet due" until fixed', e => !isValidDate(e.due)],
     ['site', 'Site not mapped (Unassigned)', 'Add the vendor to Vendor Master with its site', e => e.site === 'Unassigned'],
     ['master', 'Vendor missing in Vendor Master', 'Add these vendors in the Vendors tab', e => hasM && !MM.has(nk(e.v))],
     ['cp', 'Credit period missing', 'Due-date logic may be wrong', e => String(val(e.r, 7)).trim() === ''],
     ['amt', 'Zero or negative amount', 'Check the pending amount', e => e.amt <= 0],
-    ['dup', 'Duplicate invoice number (same vendor)', 'Extra copies of an already listed invoice', e => /#(?!1$)\d+$/.test(e.r.k || '')],
+    ['dup', 'Duplicate invoice number (same vendor)', 'Same vendor + same invoice number', e => {
+      const key = normKeyPart(e.v) + '|' + normKeyPart(val(e.r, 4));
+      return (dupCounts.get(key) || 0) > 1;
+    }],
+    ['neardup', 'Possible duplicate (same vendor + amount within 3 days)', 'Check for double-booked bills with different invoice nos.', e => nearDupSet.has(e.i)],
     ['rem', 'Overdue >90 days with no remark', 'Add a remark so payers know the status', e => e.od > 90 && String(val(e.r, 15)).trim() === '']
   ];
   return defs.map(([id, t, d, fn]) => ({ id, t, d, list: R.filter(fn) }));
@@ -77,7 +116,7 @@ function rQual() {
   const I = v7Issues(), tot = I.reduce((s, x) => s + x.list.length, 0);
   const asofD = S.asof.split('|')[1] || '', age = asofD ? Math.floor((T0 - Date.parse(asofD)) / 864e5) : 0;
   const stale = age > 7 ? `<span class="pill amb">Outstanding sheet last updated ${age} days ago</span>` : '';
-  el.innerHTML = `<div class="card"><div class="row-between"><div><h3>Data Quality Check ${tot ? `<span class="pill amb">${tot} issue(s)</span>` : '<span class="pill ok">All clean</span>'} ${stale}</h3><p class="note" style="margin:0">Fix these so payers always get correct and complete data.</p></div><div class="row" style="margin:0"><button class="btn sm" onclick="expIssues()">${IC.dl} Export Issues</button><button class="btn sm pri" onclick="expHandover()">${IC.dl} Handover Report</button></div></div></div>` +
+  el.innerHTML = `<div class="card"><div class="row-between"><div><h3>Data Quality Check ${tot ? `<span class="pill amb">${tot} issue(s)</span>` : '<span class="pill ok">All clean</span>'} ${stale}</h3><p class="note" style="margin:0">Fix these so payers always get correct and complete data.</p></div><div class="row" style="margin:0"><button class="btn sm ok" onclick="v8QuickFixQuality()">✨ 1-Click Fix Spaces &amp; Dates</button><button class="btn sm" onclick="expIssues()">${IC.dl} Export Issues</button><button class="btn sm pri" onclick="expHandover()">${IC.dl} Handover Report</button></div></div></div>` +
     I.map(x => `<details class="card" ${x.list.length ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">${x.list.length ? '⚠' : '✓'} ${esc(x.t)} <span class="pill ${x.list.length ? 'amb' : 'ok'}">${x.list.length}</span>${x.list.length ? ' · ' + inrS(sum(x.list)) : ''} <small class="note">${esc(x.d)}</small></summary>` +
       (x.list.length ? `<div class="tw" style="max-height:34vh;margin-top:10px"><table><thead><tr><th>Vendor</th><th>Invoice No.</th><th>Amount</th><th>Due</th><th>Site</th><th>Action</th></tr></thead><tbody>${x.list.slice(0, 60).map(e => `<tr><td><a class="v-link" data-v="${esc(e.v)}" onclick="openVendor360(this.dataset.v)">${esc(e.v)}</a></td><td>${esc(val(e.r, 4))}</td><td class="num">${inr(e.amt)}</td><td>${esc(fd(e.due) || '—')}</td><td>${esc(e.site)}</td><td><button class="btn xs" onclick="edR(${e.i})">${IC.edit} Fix</button></td></tr>`).join('')}</tbody></table></div>${x.list.length > 60 ? `<p class="note">Showing first 60 of ${x.list.length}. Export for the full list.</p>` : ''}` : '') + `</details>`).join('');
   applyRBAC();

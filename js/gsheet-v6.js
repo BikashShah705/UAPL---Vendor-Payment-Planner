@@ -202,8 +202,7 @@ async function scanAndMergeDuplicateVendors() {
     const c = canon.resolve(r.f[2]);
     if (c && c !== r.f[2]) { r.f[2] = c; mergedInv++; }
   });
-  const cnt = {};
-  S.inv.forEach(r => { const b = nk(r.f[2]) + '|' + nk(r.f[4]); cnt[b] = (cnt[b] || 0) + 1; r.k = b + '#' + cnt[b]; });
+  assignStableKeys(S.inv);
   S.paid.forEach(p => {
     if (p.r && p.r.f && p.r.f[2]) {
       const c = canon.resolve(p.r.f[2]);
@@ -305,12 +304,7 @@ parseOut = function (wb) {
       dedupCount++;
     }
   });
-  const c = {};
-  out.forEach(r => {
-    const b = nk(r.f[2]) + '|' + nk(r.f[4]);
-    c[b] = (c[b] || 0) + 1;
-    r.k = b + '#' + c[b];
-  });
+  assignStableKeys(out);
   out._dedupCount = dedupCount;
   return out;
 };
@@ -322,13 +316,122 @@ function computeRowsHash(rows) {
   return (h >>> 0).toString(36) + '_' + rows.length;
 }
 
-// Unified ingestion for BOTH Manual Upload AND Google Sheet Auto-Sync
+function openDiffPreviewModal(addList, oldCount, newCount, sourceName, unmappedVendors = []) {
+  return new Promise(resolve => {
+    const missingCnt = addList.filter(x => x.reason === 'missing').length;
+    const vanishRatio = oldCount ? (missingCnt / oldCount) : 0;
+    const rowRatio = oldCount ? (newCount / oldCount) : 1;
+    const guardTriggered = oldCount > 0 && (vanishRatio > 0.20 || rowRatio < 0.50);
+    const totalDiffAmt = addList.reduce((s, x) => s + (+x.paid || 0), 0);
+
+    const warnHtml = guardTriggered ? `
+      <div class="card" style="border-left:4px solid var(--bad);background:var(--bad-bg);padding:12px 14px;margin-bottom:12px">
+        <b style="color:var(--bad)">⚠ SAFETY GUARD TRIGGERED — LARGE DATA DROP DETECTED</b>
+        <p class="note" style="color:var(--ink);margin:4px 0 8px">
+          ${missingCnt} of ${oldCount} previous invoices (${(vanishRatio * 100).toFixed(1)}%) disappeared, and new sheet has ${newCount} rows (${(rowRatio * 100).toFixed(1)}% of previous).
+          Make sure you uploaded the COMPLETE Outstanding Sheet. Type <b>CONFIRM</b> below to unlock.
+        </p>
+        <input id="diffGuardIn" type="text" placeholder="Type CONFIRM to proceed" autocomplete="off" style="max-width:260px">
+      </div>` : '';
+
+    const unmappedHtml = unmappedVendors.length ? `
+      <div class="card" style="border-left:4px solid var(--amb);padding:10px 12px;margin-bottom:12px;background:var(--amb-bg)">
+        <b>${unmappedVendors.length} vendor(s) not found in Vendor Master:</b>
+        <div class="note" style="color:var(--ink);margin-top:4px">${unmappedVendors.slice(0, 12).map(esc).join(', ')}${unmappedVendors.length > 12 ? ` (+${unmappedVendors.length - 12} more)` : ''}</div>
+      </div>` : '';
+
+    const rowsHtml = addList.map((item, idx) => {
+      const r = item.r;
+      const v = r.f[2] || '';
+      const invNo = val(r, 4) || '';
+      const invDt = fd(val(r, 6)) || '—';
+      const reasonBadge = item.reason === 'missing'
+        ? '<span class="pill bad">Missing</span>'
+        : '<span class="pill amb">Amount Reduced</span>';
+      return `<tr>
+        <td><input type="checkbox" class="diff-chk" data-idx="${idx}"></td>
+        <td><b>${esc(v)}</b></td>
+        <td>${esc(invNo)}</td>
+        <td style="white-space:nowrap">${esc(invDt)}</td>
+        <td class="num"><b>${inr(item.paid)}</b></td>
+        <td>${reasonBadge}</td>
+        <td>
+          <select class="diff-choice" data-idx="${idx}" style="padding:4px 8px;font-size:12px">
+            <option value="keep" selected>Keep Outstanding</option>
+            <option value="paid">Mark Paid</option>
+          </select>
+        </td>
+      </tr>`;
+    }).join('');
+
+    modal(`
+      <div class="pop-head">
+        <div>
+          <div class="pop-title">Review Invoices Missing / Reduced — ${esc(sourceName)}</div>
+          <p class="note" style="margin:2px 0 0">${addList.length} invoice(s) worth <b>${inr(totalDiffAmt)}</b>. Default is <b>Keep Outstanding</b> — nothing moves to Paid until you explicitly choose <b>Mark Paid</b>.</p>
+        </div>
+        <div class="row" style="margin:0">
+          <button type="button" class="btn xs pri" id="diffSelAll">Select All as Paid</button>
+          <button type="button" class="btn xs" id="diffSelNone">Select None (Keep All)</button>
+        </div>
+      </div>
+      ${warnHtml}
+      ${unmappedHtml}
+      <div class="tw" style="max-height:46vh;margin-bottom:14px">
+        <table>
+          <thead><tr><th style="width:32px">Paid?</th><th>Vendor</th><th>Invoice No.</th><th>Invoice Date</th><th class="num">Amount</th><th>Reason</th><th>Decision</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="row-between" style="margin:0">
+        <span class="note" id="diffSelSummary">0 selected to Mark Paid · ${addList.length} kept Outstanding</span>
+        <div class="row" style="margin:0">
+          <button type="button" class="btn" id="diffCancel">Cancel Upload</button>
+          <button type="button" class="btn pri" id="diffConfirm" ${guardTriggered ? 'disabled' : ''}>${IC.check} Apply Choices</button>
+        </div>
+      </div>
+    `, true);
+
+    const syncRow = (idx, isPaid) => {
+      const chk = $(`.diff-chk[data-idx="${idx}"]`);
+      const sel = $(`.diff-choice[data-idx="${idx}"]`);
+      if (chk) chk.checked = isPaid;
+      if (sel) sel.value = isPaid ? 'paid' : 'keep';
+      updateSummary();
+    };
+    const updateSummary = () => {
+      const paidCnt = $$('.diff-chk:checked').length;
+      const sumEl = $('#diffSelSummary');
+      if (sumEl) sumEl.textContent = `${paidCnt} selected to Mark Paid · ${addList.length - paidCnt} kept Outstanding`;
+    };
+    $$('.diff-chk').forEach(c => { c.onchange = () => syncRow(c.dataset.idx, c.checked); });
+    $$('.diff-choice').forEach(s => { s.onchange = () => syncRow(s.dataset.idx, s.value === 'paid'); });
+    $('#diffSelAll').onclick = () => addList.forEach((_, idx) => syncRow(idx, true));
+    $('#diffSelNone').onclick = () => addList.forEach((_, idx) => syncRow(idx, false));
+    if (guardTriggered) {
+      const gin = $('#diffGuardIn'), btn = $('#diffConfirm');
+      gin.oninput = () => { btn.disabled = gin.value.trim() !== 'CONFIRM'; };
+    }
+    $('#diffCancel').onclick = () => { closeModal(); resolve(null); };
+    $('#dlg').oncancel = () => resolve(null);
+    $('#diffConfirm').onclick = () => {
+      const paidSet = new Set($$('.diff-chk:checked').map(c => +c.dataset.idx));
+      closeModal();
+      resolve(paidSet);
+    };
+  });
+}
+
+// Unified ingestion for BOTH Manual Upload AND Google Sheet Auto-Sync (Zero Silent Paid Moves)
 async function ingestOutRows(rows, sourceName, opts = {}) {
   const { isAuto = false, hash = '' } = opts;
   if (!rows.length) {
     if (!isAuto) toast('No invoice rows found. Sheet needs Vendor Name & Invoice No.');
     return false;
   }
+  assignStableKeys(S.inv);
+  assignStableKeys(rows);
+
   const prevLoaded = new Map(S.inv.filter(r => r.ld && r.ld.on).map(r => [r.k, r.ld]));
   const old = new Map(S.inv.map(r => [r.k, r]));
   const nw = new Map(rows.map(r => [r.k, r]));
@@ -336,45 +439,93 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
 
   old.forEach((o, k) => {
     const n = nw.get(k);
-    if (!n) add.push({ r: o, at: TODAY, kind: 'Full', paid: +val(o, 5) || 0 });
-    else {
+    if (!n) {
+      add.push({ r: o, at: TODAY, kind: 'Full', paid: +val(o, 5) || 0, reason: 'missing' });
+    } else {
       const d = (+val(o, 5) || 0) - (+n.f[5] || 0);
-      if (d > 1) add.push({ r: o, at: TODAY, kind: 'Part', paid: d });
+      if (d > 1) {
+        add.push({ r: o, at: TODAY, kind: 'Part', paid: d, reason: 'amount reduced' });
+      }
     }
   });
 
-  let autoLdCnt = 0, keptLdCnt = 0;
+  // Detect unmapped vendors in Master
+  const masterKeys = new Set(S.master.flatMap(m => [nk(m.v), 'fk:' + vFuzzyKey(m.v)]));
+  const unmappedVendors = S.master.length
+    ? [...new Set(rows.filter(r => !masterKeys.has(nk(r.f[2])) && !masterKeys.has('fk:' + vFuzzyKey(r.f[2]))).map(r => r.f[2]))].sort()
+    : [];
+
+  let autoLdCnt = 0;
   rows.forEach(n => {
     const o = old.get(n.k);
-    if (o) n.ed = o.ed || {};
+    if (o) {
+      n.ed = o.ed || {};
+      if (o.gst != null) n.gst = o.gst;
+      if (o.tdsRate != null) n.tdsRate = o.tdsRate;
+      if (o.tdsAmt != null) n.tdsAmt = o.tdsAmt;
+      if (o.netPayable != null) n.netPayable = o.netPayable;
+      if (Array.isArray(o.utrs) && o.utrs.length) n.utrs = o.utrs;
+    }
     if (n._autoLd) {
-      n.ld = n._autoLd;
+      n.ld = Object.assign({ by: (CUR_USER && CUR_USER.email) || 'sheet', approvedBy: '', approvedAt: '' }, n._autoLd);
       autoLdCnt++;
     } else if (prevLoaded.has(n.k)) {
       n.ld = prevLoaded.get(n.k);
-      keptLdCnt++;
     }
     delete n._autoLd;
   });
 
-  let movedPaid = false;
-  if (old.size && add.length) {
-    if (isAuto) {
-      if (SEC.gsheet && SEC.gsheet.autoPayMove) {
-        S.paid = add.concat(S.paid);
-        movedPaid = true;
-      } else {
-        PENDING_PAID_DIFF = add;
-      }
-    } else {
-      const w = add.length > old.size * 0.4 ? '\n\nNote: This is a large share of previous data. Ensure you uploaded the complete sheet.' : '';
-      const ok = await ask(add.length + ' invoice(s) worth ' + inr(add.reduce((s, x) => s + x.paid, 0)) + ' were in earlier data but are missing or reduced now.\nMove them to Payment Complete?' + w);
-      if (ok) { S.paid = add.concat(S.paid); movedPaid = true; }
-    }
+  // Save rollback snapshot BEFORE mutating S.inv / S.paid (3.1 Version History)
+  if (S.inv.length && typeof pushUploadVersion === 'function') {
+    pushUploadVersion(S.asof.split('|')[0] || 'Previous Snapshot', S.inv, `${S.inv.length} rows before ${sourceName}`);
   }
 
-  S.inv = rows;
+  let movedPaidCnt = 0, keptOutCnt = 0;
+  const finalRows = [...rows];
+  const finalKeys = new Set(finalRows.map(r => r.k));
+
+  if (old.size && add.length) {
+    if (isAuto) {
+      // Requirement C: Auto-sync MUST NEVER move invoices to Paid silently
+      PENDING_PAID_DIFF = { items: add, oldCount: old.size, newCount: rows.length, sourceName };
+      // Keep missing rows in Outstanding until user explicitly reviews & marks them Paid
+      add.forEach(item => {
+        if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
+          finalRows.push(item.r);
+          finalKeys.add(item.r.k);
+          keptOutCnt++;
+        }
+      });
+    } else {
+      const paidIdxSet = await openDiffPreviewModal(add, old.size, rows.length, sourceName, unmappedVendors);
+      if (paidIdxSet === null) {
+        toast('Upload cancelled — nothing changed');
+        return false;
+      }
+      add.forEach((item, idx) => {
+        if (paidIdxSet.has(idx)) {
+          const entry = makePaidEntry(item.r, item.kind, item.paid, TODAY, '');
+          S.paid.unshift(entry);
+          addAudit('Marked Paid (Upload Diff)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding (' + inr(entry.origAmt) + ')', 'Payment Complete (' + inr(entry.paid) + ')');
+          movedPaidCnt++;
+        } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
+          // User chose "Keep Outstanding"
+          finalRows.push(item.r);
+          finalKeys.add(item.r.k);
+          keptOutCnt++;
+        }
+      });
+    }
+  } else if (!isAuto && unmappedVendors.length) {
+    toast(`${unmappedVendors.length} vendor(s) not found in Vendor Master — check Quality tab`);
+  }
+
+  S.inv = finalRows;
   S.asof = sourceName + '|' + TODAY;
+
+  // Requirement E: Auto-reconcile Payment Complete entries without UTR that reappeared
+  const rec = reconcilePaidWithInv(true);
+
   if (hash && SEC.gsheet) {
     SEC.gsheet.lastHash = hash;
     SEC.gsheet.lastSync = new Date().toLocaleString('en-IN');
@@ -383,12 +534,17 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
   SEL.clear();
   sv();
   LS.s('asof', S.asof);
+
   const parts = [rows.length + ' invoices synced'];
   if (autoLdCnt) parts.push(autoLdCnt + ' auto-loaded');
   if (rows._dedupCount) parts.push(rows._dedupCount + ' duplicate names unified');
-  if (movedPaid) parts.push(add.length + ' moved to Paid');
+  if (movedPaidCnt) parts.push(movedPaidCnt + ' marked Paid');
+  if (keptOutCnt) parts.push(keptOutCnt + ' kept Outstanding');
+  if (rec.restored) parts.push(rec.restored + ' restored from Paid');
+  if (rec.review) parts.push(rec.review + ' flagged Needs Review');
   addLog(isAuto ? 'Google Sheet Auto-Sync' : 'Outstanding Uploaded', `${sourceName} (${parts.join(' · ')})`);
-  toast(parts.join(' · '));
+  addAudit(isAuto ? 'Google Sheet Auto-Sync' : 'Outstanding Uploaded', sourceName, old.size + ' rows', parts.join(' · '));
+  if (!rec.restored) toast(parts.join(' · '));
   render();
   return true;
 }
@@ -553,12 +709,9 @@ function openGSheetModal() {
           <option value="0" ${!cfg.autoSync ? 'selected' : ''}>Manual Only (Sync on button click)</option>
         </select>
       </label>
-      <label style="grid-column:1/-1">When invoices disappear from Google Sheet during Auto-Sync
-        <select id="gsPaidIn">
-          <option value="0" ${!cfg.autoPayMove ? 'selected' : ''}>Show Review Banner before moving to Paid (Safer)</option>
-          <option value="1" ${cfg.autoPayMove ? 'selected' : ''}>Automatically move missing/reduced invoices to Paid</option>
-        </select>
-      </label>
+      <div style="grid-column:1/-1;font-size:12px;color:var(--ok);background:var(--ok-bg);padding:8px 10px;border-radius:8px">
+        <b>Safe Mode Active:</b> Auto-sync never moves invoices to Payment Complete silently. Any missing/reduced invoices always appear in a Review Banner for your confirmation.
+      </div>
     </div>
     <div class="card" style="padding:10px 12px;background:var(--card-alt);margin-bottom:14px;font-size:12px">
       <b>Quick Setup Tip (For .XLSX files in Google Sheets):</b><br>
@@ -580,7 +733,7 @@ async function saveGSheetCfg(syncNow = false) {
   const url = ($('#gsUrlIn')?.value || '').trim();
   const intervalMin = Math.max(1, +($('#gsIntIn')?.value || 5));
   const autoSync = ($('#gsAutoIn')?.value || '1') === '1';
-  const autoPayMove = ($('#gsPaidIn')?.value || '0') === '1';
+  const autoPayMove = false;
   SEC.gsheet = Object.assign({}, GS_DEF, SEC.gsheet || {}, { url, intervalMin, autoSync, autoPayMove });
   svSec();
   closeModal();
@@ -634,13 +787,25 @@ function updateGSheetUI(state = 'idle', tip = '') {
   }
 }
 
-function acceptPendingPaidDiff() {
-  if (!PENDING_PAID_DIFF || !PENDING_PAID_DIFF.length) return;
-  const n = PENDING_PAID_DIFF.length;
-  S.paid = PENDING_PAID_DIFF.concat(S.paid);
+async function acceptPendingPaidDiff() {
+  if (!PENDING_PAID_DIFF || !PENDING_PAID_DIFF.items || !PENDING_PAID_DIFF.items.length) return;
+  const { items, oldCount, newCount, sourceName } = PENDING_PAID_DIFF;
+  const paidIdxSet = await openDiffPreviewModal(items, oldCount, newCount, sourceName || 'Google Sheet Sync');
+  if (paidIdxSet === null) return;
+  let moved = 0;
+  items.forEach((item, idx) => {
+    if (paidIdxSet.has(idx)) {
+      const entry = makePaidEntry(item.r, item.kind, item.paid, TODAY, '');
+      S.paid.unshift(entry);
+      const invIdx = S.inv.findIndex(r => r.k === item.r.k);
+      if (invIdx >= 0 && item.reason === 'missing') S.inv.splice(invIdx, 1);
+      addAudit('Marked Paid (Sync Diff)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding', 'Payment Complete (' + inr(entry.paid) + ')');
+      moved++;
+    }
+  });
   PENDING_PAID_DIFF = null;
   sv();
-  toast(n + ' cleared invoice(s) moved to Payment Complete');
+  toast(moved ? `${moved} invoice(s) moved to Payment Complete` : 'Kept all invoices in Outstanding');
   render();
 }
 
@@ -668,15 +833,16 @@ render = function () {
   // Show review banner if background auto-sync detected cleared invoices
   const main = $('main');
   let bar = $('#gsPendingDiffBar');
-  if (PENDING_PAID_DIFF && PENDING_PAID_DIFF.length && CUR_USER?.role === 'admin') {
-    const amt = PENDING_PAID_DIFF.reduce((s, x) => s + x.paid, 0);
+  if (PENDING_PAID_DIFF && PENDING_PAID_DIFF.items && PENDING_PAID_DIFF.items.length && CUR_USER?.role === 'admin') {
+    const diffItems = PENDING_PAID_DIFF.items;
+    const amt = diffItems.reduce((s, x) => s + x.paid, 0);
     if (!bar) {
       bar = document.createElement('div');
       bar.id = 'gsPendingDiffBar';
       bar.className = 'gs-banner';
       main.prepend(bar);
     }
-    bar.innerHTML = `<div><b>Google Sheet Updated:</b> ${PENDING_PAID_DIFF.length} invoice(s) worth <b>${inr(amt)}</b> were removed or reduced in the sheet. Move them to <b>Payment Complete</b>?</div><div class="row" style="margin:0"><button class="btn sm ok" onclick="acceptPendingPaidDiff()">${IC.check} Move to Paid</button><button class="btn sm ghost" onclick="dismissPendingPaidDiff()">Dismiss</button></div>`;
+    bar.innerHTML = `<div><b>Google Sheet Updated:</b> ${diffItems.length} invoice(s) worth <b>${inr(amt)}</b> were missing or reduced in the sheet. Nothing moved automatically.</div><div class="row" style="margin:0"><button class="btn sm ok" onclick="acceptPendingPaidDiff()">${IC.eye} Review &amp; Choose</button><button class="btn sm ghost" onclick="dismissPendingPaidDiff()">Keep All Outstanding</button></div>`;
   } else if (bar) {
     bar.remove();
   }

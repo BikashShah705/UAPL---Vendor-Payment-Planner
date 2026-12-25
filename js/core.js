@@ -36,7 +36,7 @@ const LS={
 };
 ['inv','paid','master','asof','sec'].forEach(k=>{try{localStorage.removeItem('vpp2_'+k)}catch(e){}});
 
-let S={inv:[],paid:[],master:[],asof:'',utr:[]};
+let S={inv:[],paid:[],master:[],asof:'',utr:[],versions:[],audit:[],needsReview:[],templates:{},lastBackup:''};
 const sv=()=>{LS.s('inv',S.inv);LS.s('paid',S.paid)};
 let T='dash',CH=[],PLCH=[],PCH=[],LQ='',MQ='';
 const F={site:new Set,type:new Set,cat:new Set,vendor:new Set,st:'due',q:'',multi:true,chip:''};
@@ -72,6 +72,171 @@ const inr=n=>'₹'+Math.round(n||0).toLocaleString('en-IN');
 const inrS=n=>{const a=Math.abs(n||0);if(a>=1e7)return '₹'+(n/1e7).toFixed(2)+' Cr';if(a>=1e5)return '₹'+(n/1e5).toFixed(2)+' L';return inr(n)};
 const pct=(a,b)=>b?((a/b)*100).toFixed(1)+'%':'0%';
 const sum=a=>a.reduce((s,e)=>s+e.amt,0);
+
+/* === PART 1 & 2 CORE HELPERS: STABLE KEY, PAID METADATA, RECONCILE, AUDIT === */
+function normKeyPart(s){
+  return String(s||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
+}
+function buildStableKeyBase(vendor,invNo,invDate){
+  const v=normKeyPart(vendor);
+  const inv=normKeyPart(invNo);
+  const dt=isValidDate(invDate)?String(invDate).slice(0,10):normKeyPart(invDate);
+  return v+'|'+inv+'|'+dt;
+}
+function assignStableKeys(rows){
+  if(!Array.isArray(rows))return rows;
+  const groups=new Map();
+  rows.forEach(r=>{
+    const base=buildStableKeyBase(r.f?.[2],r.f?.[4],pd(r.f?.[6]));
+    if(!groups.has(base))groups.set(base,[]);
+    groups.get(base).push(r);
+  });
+  groups.forEach((arr,base)=>{
+    if(arr.length===1){
+      arr[0].k=base;
+    }else{
+      const amtGroups=new Map();
+      arr.forEach(r=>{
+        const a=Math.round(+val(r,5)||0);
+        const ak=base+'|'+a;
+        if(!amtGroups.has(ak))amtGroups.set(ak,[]);
+        amtGroups.get(ak).push(r);
+      });
+      amtGroups.forEach((sub,ak)=>{
+        if(sub.length===1){
+          sub[0].k=ak;
+        }else{
+          sub.sort((a,b)=>{
+            const sa=normKeyPart((a.f?.[3]||'')+'|'+(a.f?.[8]||'')+'|'+(a.f?.[15]||''));
+            const sb=normKeyPart((b.f?.[3]||'')+'|'+(b.f?.[8]||'')+'|'+(b.f?.[15]||''));
+            return sa.localeCompare(sb);
+          });
+          sub.forEach((r,idx)=>{r.k=idx===0?ak:(ak+'#'+(idx+1));});
+        }
+      });
+    }
+  });
+  return rows;
+}
+function getInvStableKey(r){
+  if(!r)return '';
+  if(r.k && !r.k.includes('#1') && r.k.split('|').length>=3)return r.k;
+  return buildStableKeyBase(r.f?.[2],r.f?.[4],pd(r.f?.[6]));
+}
+function makePaidEntry(r,kind='Manual',paidAmt=null,at=TODAY,utr=''){
+  const origAmt=+val(r,5)||0;
+  const amt=paidAmt==null?origAmt:(+paidAmt||0);
+  const invDate=pd(val(r,6));
+  const normKey=getInvStableKey(r);
+  return {
+    r,
+    at:at||TODAY,
+    kind:kind||'Manual',
+    paid:amt,
+    vendor:String(r?.f?.[2]||'').trim(),
+    invNo:String(val(r,4)||'').trim(),
+    invDate,
+    origAmt,
+    normKey,
+    utr:String(utr||'').trim().toUpperCase(),
+    utrs:Array.isArray(r?.utrs)?r.utrs:[],
+    by:(typeof CUR_USER!=='undefined'&&CUR_USER)?CUR_USER.email:'system'
+  };
+}
+function enrichPaidEntry(p){
+  if(!p)return p;
+  const r=p.r||{f:[],cat:'',k:'',ed:{}};
+  p.r=r;
+  p.vendor=p.vendor||String(r.f?.[2]||'').trim();
+  p.invNo=p.invNo||String((r.ed&&4 in r.ed?r.ed[4]:r.f?.[4])||'').trim();
+  p.invDate=p.invDate||pd((r.ed&&6 in r.ed?r.ed[6]:r.f?.[6])||'');
+  p.origAmt=(p.origAmt!=null&&isFinite(+p.origAmt)&&+p.origAmt>0)?+p.origAmt:(+(r.ed&&5 in r.ed?r.ed[5]:r.f?.[5])||+p.paid||0);
+  p.normKey=p.normKey||buildStableKeyBase(p.vendor,p.invNo,p.invDate);
+  p.utr=String(p.utr||'').trim().toUpperCase();
+  if(!Array.isArray(p.utrs))p.utrs=[];
+  p.by=p.by||'';
+  return p;
+}
+function hasPaidUtr(p){
+  if(!p)return false;
+  if(p.utr && p.utr!=='-' && p.utr.trim().length>0)return true;
+  if(Array.isArray(p.utrs) && p.utrs.length>0)return true;
+  return false;
+}
+function addAudit(action,target='',oldVal='',newVal=''){
+  if(!Array.isArray(S.audit))S.audit=[];
+  const user=(typeof CUR_USER!=='undefined'&&CUR_USER)?CUR_USER.email:'system';
+  S.audit.unshift({
+    at:new Date().toISOString(),
+    atStr:new Date().toLocaleString('en-IN'),
+    user,
+    action:String(action||''),
+    target:String(target||''),
+    oldVal:String(oldVal||''),
+    newVal:String(newVal||'')
+  });
+  if(S.audit.length>500)S.audit.length=500;
+}
+function reconcilePaidWithInv(showToast=true){
+  if(!Array.isArray(S.paid)||!Array.isArray(S.inv)||!S.paid.length||!S.inv.length)return {restored:0,review:0};
+  const invByKey=new Map(), invByBase=new Map();
+  S.inv.forEach(r=>{
+    const k=getInvStableKey(r);
+    const b=buildStableKeyBase(r.f?.[2],r.f?.[4],pd(r.f?.[6]));
+    if(+val(r,5)>0){
+      invByKey.set(k,r);
+      if(!invByBase.has(b))invByBase.set(b,r);
+    }
+  });
+  const keptPaid=[];
+  const reviewList=Array.isArray(S.needsReview)?S.needsReview.filter(x=>x&&(invByKey.has(x.normKey)||invByBase.has(x.baseKey))):[];
+  const reviewSeen=new Set(reviewList.map(x=>x.normKey||x.baseKey));
+  let restored=0,reviewAdded=0;
+  S.paid.forEach(p=>{
+    enrichPaidEntry(p);
+    const base=buildStableKeyBase(p.vendor,p.invNo,p.invDate);
+    const match=invByKey.get(p.normKey)||invByBase.get(base);
+    if(match && (+val(match,5)||0)>0){
+      if(!hasPaidUtr(p)){
+        restored++;
+        addAudit('Auto-Restored to Outstanding',`${p.vendor} · ${p.invNo}`,'Payment Complete (No UTR)','Outstanding ('+inr(+val(match,5)||0)+')');
+        return;
+      }else{
+        keptPaid.push(p);
+        if(!reviewSeen.has(p.normKey)){
+          reviewSeen.add(p.normKey);
+          reviewList.unshift({
+            normKey:p.normKey,
+            baseKey:base,
+            vendor:p.vendor,
+            invNo:p.invNo,
+            invDate:p.invDate,
+            paidAmt:p.paid,
+            pendingAmt:+val(match,5)||0,
+            utr:p.utr||(p.utrs[0]?.utr||'UTR'),
+            paidAt:p.at,
+            detectedAt:TODAY
+          });
+          reviewAdded++;
+        }
+        return;
+      }
+    }
+    keptPaid.push(p);
+  });
+  S.paid=keptPaid;
+  S.needsReview=reviewList.slice(0,200);
+  if(restored && showToast){
+    toast(restored+' invoices restored to Outstanding');
+  }
+  return {restored,review:reviewAdded};
+}
+function netPayableOf(r){
+  const gross=+val(r,5)||0;
+  const tds=r && r.tdsAmt!=null && isFinite(+r.tdsAmt)?+r.tdsAmt:(r && r.tdsRate?Math.round(gross*(+r.tdsRate/100)):0);
+  return Math.max(0,gross-tds);
+}
+
 const isValidDate=s=>/^\d{4}-\d{2}-\d{2}/.test(String(s||''));
 const val=(r,j)=>j in r.ed?r.ed[j]:r.f[j],odOf=r=>{const v=val(r,10);return v!==''&&isFinite(v)?+v:(isValidDate(val(r,8))?od(val(r,8)):-9999)};
 
@@ -130,7 +295,7 @@ function parseOut(wb){
       out.push({f,cat,ed:{}})
     }
   }
-  const c={};out.forEach(r=>{const b=nk(r.f[2])+'|'+nk(r.f[4]);c[b]=(c[b]||0)+1;r.k=b+'#'+c[b]});
+  assignStableKeys(out);
   return out;
 }
 
@@ -182,8 +347,81 @@ async function upMas(e){
 
 function dl(name,wb){try{XLSX.writeFile(wb,name);toast('Downloaded '+name)}catch(e){toast('Download failed')}}
 const wbk=(sheets,name)=>{const wb=XLSX.utils.book_new();sheets.forEach(([n,a])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(a),n));dl(name,wb);};
+const SITE_XL_COLORS={
+  'pune':'E0F2FE',
+  'haryana':'FEF3C7',
+  'west bengal':'FCE7F3',
+  'bengaluru':'EDE9FE',
+  'mumbai':'DCFCE7'
+};
+function wbkStyled(sheets,name){
+  try{
+    if(typeof XLSX==='undefined'||!XLSX.utils||!XLSX.writeFile)throw new Error('XLSX missing');
+    const wb=XLSX.utils.book_new();
+    const border={top:{style:'thin',color:{rgb:'D1D5DB'}},bottom:{style:'thin',color:{rgb:'D1D5DB'}},left:{style:'thin',color:{rgb:'D1D5DB'}},right:{style:'thin',color:{rgb:'D1D5DB'}}};
+    sheets.forEach(([sheetName,aoa,meta={}])=>{
+      const ws=XLSX.utils.aoa_to_sheet(aoa);
+      const rows=aoa.length, cols=rows?aoa[0].length:0;
+      const amtCols=new Set(meta.amtCols||[]);
+      const dateCols=new Set(meta.dateCols||[]);
+      const siteCol=meta.siteCol!=null?meta.siteCol:-1;
+      const overdueRows=new Set(meta.overdueRows||[]);
+      const colWidths=Array.from({length:cols},(_,c)=>Math.max(10,String(aoa[0]?.[c]||'').length+4));
+      for(let r=0;r<rows;r++){
+        const isHdr=r===0;
+        const isOverdue=!isHdr && overdueRows.has(r);
+        const isBanded=!isHdr && !isOverdue && (r%2===0);
+        for(let c=0;c<cols;c++){
+          const addr=XLSX.utils.encode_cell({r,c});
+          if(!ws[addr])ws[addr]={t:'s',v:''};
+          const cell=ws[addr];
+          const strVal=cell.v==null?'':String(cell.v);
+          colWidths[c]=Math.min(44,Math.max(colWidths[c],strVal.length+3));
+          if(isHdr){
+            cell.s={
+              font:{bold:true,color:{rgb:'FFFFFF'},sz:10,name:'Calibri'},
+              fill:{patternType:'solid',fgColor:{rgb:'10281C'}},
+              alignment:{vertical:'center',horizontal:amtCols.has(c)?'right':'left',wrapText:true},
+              border
+            };
+          }else{
+            let fillRgb=isOverdue?'FEE2E2':(isBanded?'F6FBF7':'FFFFFF');
+            let fontRgb=isOverdue?'991B1B':'111827';
+            let isBold=false;
+            if(c===siteCol){
+              const sKey=String(cell.v||'').toLowerCase().trim();
+              if(SITE_XL_COLORS[sKey]){fillRgb=SITE_XL_COLORS[sKey];fontRgb='0F172A';isBold=true;}
+            }
+            if(amtCols.has(c)&&cell.v!==''&&cell.v!=null&&isFinite(+cell.v)){
+              cell.t='n';cell.v=+cell.v;cell.z='#,##0';
+            }
+            cell.s={
+              font:{bold:isBold,color:{rgb:fontRgb},sz:10,name:'Calibri'},
+              fill:{patternType:'solid',fgColor:{rgb:fillRgb}},
+              alignment:{vertical:'center',horizontal:amtCols.has(c)?'right':(dateCols.has(c)?'center':'left')},
+              border
+            };
+            if(amtCols.has(c))cell.s.numFmt='#,##0';
+          }
+        }
+      }
+      ws['!cols']=colWidths.map(w=>({wch:w}));
+      if(rows>1&&cols>0){
+        ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows-1,c:cols-1}})};
+      }
+      ws['!views']=[{state:'frozen',ySplit:1}];
+      ws['!freeze']={xSplit:0,ySplit:1};
+      XLSX.utils.book_append_sheet(wb,ws,String(sheetName).slice(0,31));
+    });
+    XLSX.writeFile(wb,name);
+    toast('Downloaded '+name);
+  }catch(e){
+    wbk(sheets.map(([n,a])=>[n,a]),name);
+  }
+}
 
 function exportBackup(){
+  S.lastBackup=TODAY;LS.s('asof',S.asof||'');
   const blob=new Blob([JSON.stringify(S)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Vendor_Planner_Backup_${TODAY}.json`;a.click();URL.revokeObjectURL(a.href);toast('Backup JSON downloaded');
 }

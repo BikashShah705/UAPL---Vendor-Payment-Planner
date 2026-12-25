@@ -252,8 +252,31 @@ async function bulkPay(){
   const idxs=[...SEL].sort((a,b)=>b-a);if(!idxs.length)return;
   const tot=idxs.reduce((s,i)=>s+(+val(S.inv[i],5)||0),0);
   if(!await ask(`Mark ${idxs.length} selected invoice(s) worth ${inr(tot)} as PAID and move to Payment Complete?`))return;
-  idxs.forEach(i=>{const r=S.inv[i];if(r){S.paid.unshift({r,at:TODAY,kind:'Manual',paid:+val(r,5)||0});S.inv.splice(i,1)}});
-  SEL.clear();sv();addLog('Bulk Paid',`${idxs.length} invoices (${inr(tot)})`);updateBadges();vFill();pRes();toast(idxs.length+' invoices moved to Payment Complete');
+  const moved=[];
+  idxs.forEach(i=>{
+    const r=S.inv[i];
+    if(r){
+      const entry=makePaidEntry(r,'Manual',+val(r,5)||0,TODAY,'');
+      S.paid.unshift(entry);
+      S.inv.splice(i,1);
+      moved.push({idx:i,r,entry});
+    }
+  });
+  SEL.clear();sv();
+  addLog('Bulk Paid',`${moved.length} invoices (${inr(tot)})`);
+  addAudit('Bulk Mark Paid',`${moved.length} invoices`,'Outstanding',`Payment Complete (${inr(tot)})`);
+  updateBadges();vFill();pRes();
+  if(typeof pushUndo==='function' && moved.length){
+    pushUndo(`Marked ${moved.length} invoice(s) Paid`,()=>{
+      moved.slice().reverse().forEach(({idx,r,entry})=>{
+        const pi=S.paid.indexOf(entry);if(pi>=0)S.paid.splice(pi,1);
+        S.inv.splice(Math.min(idx,S.inv.length),0,r);
+      });
+      sv();render();toast('Undid Bulk Mark Paid');
+    });
+  }else{
+    toast(moved.length+' invoices moved to Payment Complete');
+  }
 }
 
 function pRes(){
@@ -281,10 +304,59 @@ function expPlan(onlySel=false){
   wbk([['Payment Plan',[COLS.map(c=>c[0]),...L.map(e=>COLS.map((c,j)=>xv(c,val(e.r,j)))),COLS.map((c,j)=>j===2?'Total':j===5?Math.round(sum(L)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Payment_Plan_${onlySel?'Selected_':''}${F.site.size?[...F.site].join('_').replace(/\W+/g,'_'):'All'}_${TODAY}.xlsx`);
 }
 
-function edR(i){const r=S.inv[i];modal(`<h3>${IC.edit} Edit Invoice</h3><div class="fg">${COLS.map((c,j)=>`<label>${hd(c)}<input id="ef${j}" type="${c[1]==='d'?'date':c[1]==='n'?'number':'text'}" step="any" value="${esc(val(r,j))}"></label>`).join('')}</div><div class="row" style="justify-content:flex-end;margin:0"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="svR(${i})">${IC.check} Save Changes</button></div>`,false);}
-function svR(i){const r=S.inv[i];COLS.forEach((c,j)=>{let v=$('#ef'+j).value;if(c[1]==='n')v=v===''?'':+v;if(c[1]==='d'&&v===''&&r.f[j]&&!/^\d{4}-/.test(r.f[j]))return;if(v===r.f[j])delete r.ed[j];else r.ed[j]=v});sv();closeModal();toast('Invoice updated');render();}
+function edR(i){
+  const r=S.inv[i];if(!r)return;
+  const gross=+val(r,5)||0;
+  const gst=r.gst!=null?r.gst:'';
+  const tdsR=r.tdsRate!=null?r.tdsRate:'';
+  const tdsA=r.tdsAmt!=null?r.tdsAmt:(tdsR?Math.round(gross*(+tdsR/100)):'');
+  const net=netPayableOf(r);
+  modal(`<h3>${IC.edit} Edit Invoice</h3>
+    <div class="fg">${COLS.map((c,j)=>`<label>${hd(c)}<input id="ef${j}" type="${c[1]==='d'?'date':c[1]==='n'?'number':'text'}" step="any" value="${esc(val(r,j))}"></label>`).join('')}</div>
+    <div class="card" style="padding:10px 12px;background:var(--card-alt);margin-bottom:14px">
+      <div style="font-weight:700;font-size:12.5px;margin-bottom:8px">Optional Tax Fields (GST / TDS) — Leave blank if not needed</div>
+      <div class="fg" style="margin:0">
+        <label>GST Amount (₹)<input id="efGst" type="number" step="any" value="${esc(gst)}" placeholder="Optional"></label>
+        <label>TDS Rate (%)<input id="efTdsR" type="number" step="0.1" value="${esc(tdsR)}" placeholder="e.g. 2 or 10" oninput="const g=+($('#ef5')?.value||0);const rt=+this.value||0;if(rt>=0){const ta=Math.round(g*rt/100);$('#efTdsA').value=ta||'';$('#efNet').value=Math.max(0,g-ta);}"></label>
+        <label>TDS Amount (₹)<input id="efTdsA" type="number" step="any" value="${esc(tdsA)}" placeholder="Auto or manual" oninput="const g=+($('#ef5')?.value||0);$('#efNet').value=Math.max(0,g-(+this.value||0));"></label>
+        <label>Net Payable (₹)<input id="efNet" type="number" step="any" value="${esc(net)}" readonly style="background:var(--card)"></label>
+      </div>
+    </div>
+    <div class="row" style="justify-content:flex-end;margin:0"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn pri" onclick="svR(${i})">${IC.check} Save Changes</button></div>`,false);
+}
+function svR(i){
+  const r=S.inv[i];if(!r)return;
+  const oldAmt=+val(r,5)||0, oldDue=val(r,8)||'';
+  COLS.forEach((c,j)=>{let v=$('#ef'+j).value;if(c[1]==='n')v=v===''?'':+v;if(c[1]==='d'&&v===''&&r.f[j]&&!/^\d{4}-/.test(r.f[j]))return;if(v===r.f[j])delete r.ed[j];else r.ed[j]=v});
+  const gstV=$('#efGst')?.value??'', tdsRV=$('#efTdsR')?.value??'', tdsAV=$('#efTdsA')?.value??'';
+  if(gstV==='')delete r.gst;else r.gst=+gstV;
+  if(tdsRV==='')delete r.tdsRate;else r.tdsRate=+tdsRV;
+  if(tdsAV==='')delete r.tdsAmt;else r.tdsAmt=+tdsAV;
+  if(r.tdsAmt!=null||r.tdsRate!=null)r.netPayable=netPayableOf(r);else delete r.netPayable;
+  assignStableKeys(S.inv);
+  addAudit('Edited Invoice',`${r.f[2]} · ${val(r,4)}`,`Amt ${inr(oldAmt)}, Due ${fd(oldDue)}`,`Amt ${inr(+val(r,5)||0)}, Due ${fd(val(r,8))}${r.tdsAmt?`, Net ${inr(r.netPayable)}`:''}`);
+  sv();closeModal();toast('Invoice updated');render();
+}
 async function delR(i){if(await ask('Delete this invoice?\n'+S.inv[i].f[2]+' · '+S.inv[i].f[4])){S.inv.splice(i,1);SEL.clear();sv();render();toast('Invoice deleted')}}
-async function payR(i,reopenPop=false){const r=S.inv[i],vName=r.f[2];if(await ask('Mark as Paid and move to Payment Complete?\n'+vName+' · '+r.f[4])){S.paid.unshift({r,at:TODAY,kind:'Manual',paid:+val(r,5)||0});S.inv.splice(i,1);SEL.clear();sv();render();toast('Moved to Payment Complete');if(reopenPop)openVendor360(vName,'open');}}
+async function payR(i,reopenPop=false){
+  const r=S.inv[i];if(!r)return;
+  const vName=r.f[2],invNo=val(r,4),amt=+val(r,5)||0;
+  if(await ask('Mark as Paid and move to Payment Complete?\n'+vName+' · '+invNo+' · '+inr(amt))){
+    const entry=makePaidEntry(r,'Manual',amt,TODAY,'');
+    S.paid.unshift(entry);S.inv.splice(i,1);SEL.clear();sv();
+    addLog('Marked Paid',`${vName} · ${invNo} (${inr(amt)})`);
+    addAudit('Mark Paid',`${vName} · ${invNo}`,`Outstanding (${inr(amt)})`,`Payment Complete (${inr(amt)})`);
+    render();
+    if(typeof pushUndo==='function'){
+      pushUndo(`Marked Paid: ${vName} · ${invNo}`,()=>{
+        const pi=S.paid.indexOf(entry);if(pi>=0)S.paid.splice(pi,1);
+        S.inv.splice(Math.min(i,S.inv.length),0,r);
+        sv();render();toast('Undid Mark Paid');
+      });
+    }else{toast('Moved to Payment Complete');}
+    if(reopenPop)openVendor360(vName,'open');
+  }
+}
 async function delAll(){if(await ask('Delete ALL outstanding data from cloud? Payment Complete records will be kept safe.')){S.inv=[];S.asof='';SEL.clear();LS.s('asof','');sv();render();toast('Outstanding data cleared')}}
 
 /* 6. PAYMENT COMPLETE */
@@ -302,16 +374,133 @@ function rPaid(){
 }
 
 const KL={Full:'Paid',Part:'Part Paid',Manual:'Marked Paid'};
-function pList(){MM=new Map(S.master.map(m=>[nk(m.v),m]));const q=LQ.toLowerCase();return S.paid.map((p,i)=>({p,i,e:enr1(p.r,i)})).filter(x=>!q||(x.e.v+' '+x.p.r.f[4]+' '+x.e.sites.join(' ')).toLowerCase().includes(q))}
+const PAID_SEL=new Set();
+function togPaidSel(i,chk){if(chk)PAID_SEL.add(i);else PAID_SEL.delete(i);renderPaidBulkBar();}
+function togPaidSelAll(chk){const L=pList();if(chk)L.forEach(x=>PAID_SEL.add(x.i));else PAID_SEL.clear();$$('.paid-chk').forEach(c=>c.checked=chk);renderPaidBulkBar();}
+function renderPaidBulkBar(){
+  const el=$('#paidBulkSlot');if(!el)return;
+  const idxs=[...PAID_SEL].filter(i=>S.paid[i]);
+  if(!idxs.length){el.innerHTML='';return;}
+  const tot=idxs.reduce((s,i)=>s+(+S.paid[i].paid||0),0);
+  el.innerHTML=`<div class="bulk-bar"><div><b>${idxs.length}</b> paid entry(s) selected · Total: <b>${inr(tot)}</b></div><div class="row" style="margin:0"><button class="btn sm pri" onclick="bulkUndoPaid()">${IC.undo} Move Selected back to Outstanding</button><button class="btn sm" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.25)" onclick="PAID_SEL.clear();$$('.paid-chk,#paidChkAll').forEach(c=>c.checked=false);renderPaidBulkBar()">Clear</button></div></div>`;
+}
+function dismissReviewItem(idx){
+  if(!Array.isArray(S.needsReview))return;
+  S.needsReview.splice(idx,1);sv();pTab();toast('Review item dismissed');
+}
+function pList(){MM=new Map(S.master.map(m=>[nk(m.v),m]));const q=LQ.toLowerCase();return S.paid.map((p,i)=>({p:enrichPaidEntry(p),i,e:enr1(p.r,i)})).filter(x=>!q||(x.e.v+' '+(x.p.invNo||x.p.r.f[4])+' '+x.e.sites.join(' ')+' '+(x.p.utr||'')).toLowerCase().includes(q))}
 function pTab(){
-  const L=pList(),gs={};L.forEach(x=>(gs[x.p.at]=gs[x.p.at]||[]).push(x));let h='',last='';
-  L.forEach(x=>{if(x.p.at!==last){last=x.p.at;const a=gs[last];h+=`<tr class="grp"><td colspan="${COLS.length+4}">Paid on ${fd(last)} · ${a.length} entries · ${inr(a.reduce((s,y)=>s+y.p.paid,0))}</td></tr>`}const pCls=x.p.kind==='Part'?'amb':'ok';h+=`<tr><td>${fd(x.p.at)}</td><td><span class="pill ${pCls}">${KL[x.p.kind]}</span></td><td class="num"><b>${Math.round(x.p.paid).toLocaleString('en-IN')}</b></td>${tds(x.e)}<td><div class="act"><button class="btn xs" onclick="undoP(${x.i})" title="Undo">${IC.undo} Undo</button><button class="btn xs bad" onclick="delP(${x.i})" title="Delete">${IC.trash}</button></div></td></tr>`;});
-  $('#pt').innerHTML=L.length?`<div class="tw" style="max-height:68vh"><table><thead><tr><th>Paid On</th><th>Status</th><th class="num">Paid Amt</th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${h}</tbody></table></div>`:'<p class="note" style="text-align:center;padding:16px">No matching records.</p>';
+  const L=pList(),gs={};L.forEach(x=>(gs[x.p.at]=gs[x.p.at]||[]).push(x));
+  const rev=Array.isArray(S.needsReview)?S.needsReview:[];
+  const revHtml=rev.length?`<div class="card" style="border-left:4px solid var(--amb);background:var(--amb-bg);margin-bottom:14px">
+    <h3 style="margin-bottom:6px">⚠ Needs Review (${rev.length}) — UTR-Linked Paid Invoices Reappeared in Outstanding</h3>
+    <p class="note" style="color:var(--ink);margin-bottom:8px">These entries have a bank UTR so they were <b>NOT</b> auto-reversed. Verify with your accounts team.</p>
+    <div class="tw" style="max-height:24vh;background:var(--card)"><table><thead><tr><th>Vendor</th><th>Invoice No.</th><th>Inv Date</th><th>UTR</th><th class="num">Paid Amt</th><th class="num">Pending Now</th><th>Action</th></tr></thead><tbody>
+      ${rev.map((rv,idx)=>`<tr><td><b>${esc(rv.vendor)}</b></td><td>${esc(rv.invNo)}</td><td>${esc(fd(rv.invDate)||'—')}</td><td><span class="utr-code">${esc(rv.utr)}</span></td><td class="num">${inr(rv.paidAmt)}</td><td class="num od">${inr(rv.pendingAmt)}</td><td><button class="btn xs" onclick="dismissReviewItem(${idx})">Mark Reviewed</button></td></tr>`).join('')}
+    </tbody></table></div></div>`:'';
+  let h='',last='';
+  L.forEach(x=>{
+    if(x.p.at!==last){last=x.p.at;const a=gs[last];h+=`<tr class="grp"><td colspan="${COLS.length+6}">Paid on ${fd(last)} · ${a.length} entries · ${inr(a.reduce((s,y)=>s+y.p.paid,0))}</td></tr>`;}
+    const pCls=x.p.kind==='Part'?'amb':'ok';
+    const utrTxt=x.p.utr||(x.p.utrs&&x.p.utrs.length?x.p.utrs.map(u=>u.utr).join(', '):'');
+    h+=`<tr>
+      <td><input type="checkbox" class="row-chk paid-chk" ${PAID_SEL.has(x.i)?'checked':''} onchange="togPaidSel(${x.i},this.checked)"></td>
+      <td>${fd(x.p.at)}</td>
+      <td><span class="pill ${pCls}">${KL[x.p.kind]||x.p.kind}</span></td>
+      <td>${utrTxt?`<span class="utr-code">${esc(utrTxt)}</span>`:'<span class="note">—</span>'}</td>
+      <td class="num"><b>${Math.round(x.p.paid).toLocaleString('en-IN')}</b></td>
+      ${tds(x.e)}
+      <td><div class="act"><button class="btn xs inf" onclick="undoP(${x.i})" title="Move back to Outstanding">${IC.undo} Move back to Outstanding</button><button class="btn xs bad" onclick="delP(${x.i})" title="Delete">${IC.trash}</button></div></td>
+    </tr>`;
+  });
+  $('#pt').innerHTML=revHtml+(L.length?`<div class="tw" style="max-height:68vh"><table><thead><tr><th style="width:32px"><input id="paidChkAll" type="checkbox" class="row-chk" onchange="togPaidSelAll(this.checked)"></th><th>Paid On</th><th>Status</th><th>UTR</th><th class="num">Paid Amt</th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${h}</tbody></table></div><div id="paidBulkSlot"></div>`:'<p class="note" style="text-align:center;padding:16px">No matching records.</p>');
+  renderPaidBulkBar();
   if(typeof applyRBAC==='function')applyRBAC();
 }
-async function undoP(i){const p=S.paid[i];if(!await ask(p.kind==='Part'?'Remove this part-payment record?':'Move this invoice back to Payment Plan?'))return;if(p.kind!=='Part')S.inv.push(p.r);S.paid.splice(i,1);sv();render();toast('Restored to Payment Plan')}
-async function delP(i){if(await ask('Permanently delete this payment record?')){S.paid.splice(i,1);sv();render();toast('Record deleted')}}
-function expPaid(){const L=pList();wbk([['Payment Complete',[['Paid On','Status','Paid Amount','Site',...COLS.map(c=>c[0])],...L.map(x=>[fd(x.p.at),KL[x.p.kind],x.p.paid,x.e.site,...COLS.map((c,j)=>xv(c,val(x.p.r,j)))])]]],`Payment_Complete_${TODAY}.xlsx`)}
+function restorePaidEntryToInv(p){
+  enrichPaidEntry(p);
+  const r=p.r||{f:COLS.map(()=>''),cat:'',k:p.normKey||'',ed:{}};
+  if(!Array.isArray(r.f)||r.f.length<COLS.length){
+    const padded=COLS.map((_,idx)=>r.f&&r.f[idx]!=null?r.f[idx]:'');
+    r.f=padded;
+  }
+  if(p.vendor)r.f[2]=p.vendor;
+  if(p.invNo)r.f[4]=p.invNo;
+  if(p.invDate)r.f[6]=p.invDate;
+  if(p.origAmt>0){r.f[5]=p.origAmt;if(r.ed&&5 in r.ed)r.ed[5]=p.origAmt;}
+  assignStableKeys([r]);
+  const exIdx=S.inv.findIndex(x=>getInvStableKey(x)===r.k);
+  if(exIdx>=0){
+    if(p.kind==='Part')S.inv[exIdx].f[5]=(+val(S.inv[exIdx],5)||0)+(+p.paid||0);
+  }else{
+    S.inv.push(r);
+  }
+  return r;
+}
+async function undoP(i){
+  const p=S.paid[i];if(!p)return;
+  enrichPaidEntry(p);
+  if(!await ask(`Move this invoice back to Outstanding?\n${p.vendor} · ${p.invNo} · ${inr(p.origAmt||p.paid)}`))return;
+  const restoredR=restorePaidEntryToInv(p);
+  S.paid.splice(i,1);PAID_SEL.delete(i);sv();
+  addLog('Moved Back to Outstanding',`${p.vendor} · ${p.invNo} (${inr(p.origAmt||p.paid)})`);
+  addAudit('Reverse to Outstanding',`${p.vendor} · ${p.invNo}`,`Payment Complete (${inr(p.paid)})`,`Outstanding (${inr(p.origAmt||p.paid)})`);
+  render();
+  if(typeof pushUndo==='function'){
+    pushUndo(`Moved ${p.vendor} · ${p.invNo} back to Outstanding`,()=>{
+      const idx=S.inv.indexOf(restoredR);if(idx>=0)S.inv.splice(idx,1);
+      S.paid.splice(Math.min(i,S.paid.length),0,p);
+      sv();render();toast('Undid Move Back to Outstanding');
+    });
+  }else{toast('Restored to Outstanding');}
+}
+async function bulkUndoPaid(){
+  const idxs=[...PAID_SEL].filter(i=>S.paid[i]).sort((a,b)=>b-a);
+  if(!idxs.length)return;
+  const tot=idxs.reduce((s,i)=>s+(+S.paid[i].paid||0),0);
+  if(!await ask(`Move ${idxs.length} selected Payment Complete entry(s) worth ${inr(tot)} back to Outstanding?`))return;
+  const snap=[];
+  idxs.forEach(i=>{
+    const p=S.paid[i];
+    if(p){
+      const restoredR=restorePaidEntryToInv(p);
+      S.paid.splice(i,1);
+      snap.push({i,p,restoredR});
+    }
+  });
+  PAID_SEL.clear();sv();
+  addLog('Bulk Moved Back to Outstanding',`${snap.length} entries (${inr(tot)})`);
+  addAudit('Bulk Reverse to Outstanding',`${snap.length} entries`,'Payment Complete',`Outstanding (${inr(tot)})`);
+  render();
+  if(typeof pushUndo==='function' && snap.length){
+    pushUndo(`Moved ${snap.length} entry(s) back to Outstanding`,()=>{
+      snap.slice().reverse().forEach(({i,p,restoredR})=>{
+        const idx=S.inv.indexOf(restoredR);if(idx>=0)S.inv.splice(idx,1);
+        S.paid.splice(Math.min(i,S.paid.length),0,p);
+      });
+      sv();render();toast('Undid Bulk Reverse');
+    });
+  }else{toast(`${snap.length} invoice(s) restored to Outstanding`);}
+}
+async function delP(i){if(await ask('Permanently delete this payment record?')){const p=S.paid[i];S.paid.splice(i,1);PAID_SEL.delete(i);addAudit('Deleted Paid Record',`${p?.vendor||p?.r?.f?.[2]||''} · ${p?.invNo||p?.r?.f?.[4]||''}`,inr(p?.paid||0),'Deleted');sv();render();toast('Record deleted')}}
+function expPaid(){
+  const L=pList();
+  if(!L.length){toast('No payment records to export');return;}
+  const hdr=['Paid On','Status','UTR','Paid Amount','Site',...COLS.map(c=>hd(c))];
+  const rows=[hdr];
+  const overdueRows=[];
+  L.forEach((x,idx)=>{
+    if(x.e.od>0)overdueRows.push(idx+1);
+    const utrTxt=x.p.utr||(x.p.utrs&&x.p.utrs.length?x.p.utrs.map(u=>u.utr).join(', '):'');
+    rows.push([fd(x.p.at),KL[x.p.kind]||x.p.kind,utrTxt,Math.round(x.p.paid),x.e.site,...COLS.map((c,j)=>xv(c,val(x.p.r,j)))]);
+  });
+  wbkStyled([['Payment Complete',rows,{
+    amtCols:[3,10],
+    dateCols:[0,5,6,11,13],
+    siteCol:4,
+    overdueRows
+  }]],`Payment_Complete_${TODAY}.xlsx`);
+}
 
 /* 7. VENDOR MASTER */
 function rMast(){
