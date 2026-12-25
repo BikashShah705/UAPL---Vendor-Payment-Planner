@@ -408,6 +408,7 @@ function openDiffPreviewModal(addList, oldCount, newCount, sourceName, unmappedV
           <select class="diff-choice" data-idx="${idx}" style="padding:4px 8px;font-size:12px">
             <option value="keep" selected>Keep Outstanding</option>
             <option value="paid">Mark Paid</option>
+            <option value="drop">Remove (Not Paid)</option>
           </select>
         </td>
       </tr>`;
@@ -441,22 +442,24 @@ function openDiffPreviewModal(addList, oldCount, newCount, sourceName, unmappedV
       </div>
     `, true);
 
-    const syncRow = (idx, isPaid) => {
+    const syncRow = (idx, mode) => {
       const chk = $(`.diff-chk[data-idx="${idx}"]`);
       const sel = $(`.diff-choice[data-idx="${idx}"]`);
-      if (chk) chk.checked = isPaid;
-      if (sel) sel.value = isPaid ? 'paid' : 'keep';
+      if (chk) chk.checked = (mode === 'paid');
+      if (sel) sel.value = mode;
       updateSummary();
     };
     const updateSummary = () => {
-      const paidCnt = $$('.diff-chk:checked').length;
+      let paidCnt = 0, dropCnt = 0;
+      $$('.diff-choice').forEach(s => { if (s.value === 'paid') paidCnt++; else if (s.value === 'drop') dropCnt++; });
+      const keepCnt = addList.length - paidCnt - dropCnt;
       const sumEl = $('#diffSelSummary');
-      if (sumEl) sumEl.textContent = `${paidCnt} selected to Mark Paid · ${addList.length - paidCnt} kept Outstanding`;
+      if (sumEl) sumEl.textContent = `${paidCnt} Mark Paid · ${keepCnt} Keep Outstanding${dropCnt ? ` · ${dropCnt} Remove` : ''}`;
     };
-    $$('.diff-chk').forEach(c => { c.onchange = () => syncRow(c.dataset.idx, c.checked); });
-    $$('.diff-choice').forEach(s => { s.onchange = () => syncRow(s.dataset.idx, s.value === 'paid'); });
-    $('#diffSelAll').onclick = () => addList.forEach((_, idx) => syncRow(idx, true));
-    $('#diffSelNone').onclick = () => addList.forEach((_, idx) => syncRow(idx, false));
+    $$('.diff-chk').forEach(c => { c.onchange = () => syncRow(c.dataset.idx, c.checked ? 'paid' : 'keep'); });
+    $$('.diff-choice').forEach(s => { s.onchange = () => syncRow(s.dataset.idx, s.value); });
+    $('#diffSelAll').onclick = () => addList.forEach((_, idx) => syncRow(idx, 'paid'));
+    $('#diffSelNone').onclick = () => addList.forEach((_, idx) => syncRow(idx, 'keep'));
     if (guardTriggered) {
       const gin = $('#diffGuardIn'), btn = $('#diffConfirm');
       gin.oninput = () => { btn.disabled = gin.value.trim() !== 'CONFIRM'; };
@@ -464,9 +467,10 @@ function openDiffPreviewModal(addList, oldCount, newCount, sourceName, unmappedV
     $('#diffCancel').onclick = () => { closeModal(); resolve(null); };
     $('#dlg').oncancel = () => resolve(null);
     $('#diffConfirm').onclick = () => {
-      const paidSet = new Set($$('.diff-chk:checked').map(c => +c.dataset.idx));
+      const decisions = new Map();
+      $$('.diff-choice').forEach(s => decisions.set(+s.dataset.idx, s.value));
       closeModal();
-      resolve(paidSet);
+      resolve(decisions);
     };
   });
 }
@@ -484,10 +488,53 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
   const prevLoaded = new Map(S.inv.filter(r => r.ld && r.ld.on).map(r => [r.k, r.ld]));
   const old = new Map(S.inv.map(r => [r.k, r]));
   const nw = new Map(rows.map(r => [r.k, r]));
+
+  // Secondary index on incoming rows by (invNo + invDate + amt) so vendor-name corrections
+  // (e.g. D.M.Source Exim (MH) -> (TN), or Alliance Biotech (CR) -> Alliance Biotech) are updated seamlessly instead of flagged Missing!
+  const isSpecificInv = s => { const x = normKeyPart(s); return x.length >= 2 && x !== 'multiple invoices'; };
+  const nwByInvDtAmt = new Map();
+  const nwByInvDt = new Map();
+  rows.forEach(r => {
+    const invN = normKeyPart(r.f[4]);
+    const invDt = pd(r.f[6]);
+    const amt = Math.round(+r.f[5] || 0);
+    if (isSpecificInv(invN) && isValidDate(invDt)) {
+      const sig = invN + '|' + invDt + '|' + amt;
+      if (!nwByInvDtAmt.has(sig)) nwByInvDtAmt.set(sig, []);
+      nwByInvDtAmt.get(sig).push(r);
+      const sig2 = invN + '|' + invDt;
+      if (!nwByInvDt.has(sig2)) nwByInvDt.set(sig2, []);
+      nwByInvDt.get(sig2).push(r);
+    }
+  });
+
+  const renamedOldToNew = new Map(); // newRow.k -> oldRow (to carry over edits & Loaded state)
+  const claimedNew = new Set();
   const add = [];
+  let renamedCnt = 0;
 
   old.forEach((o, k) => {
-    const n = nw.get(k);
+    let n = nw.get(k);
+    if (!n) {
+      const oInv = normKeyPart(val(o, 4));
+      const oDt = pd(val(o, 6));
+      const oAmt = Math.round(+val(o, 5) || 0);
+      if (isSpecificInv(oInv) && isValidDate(oDt)) {
+        const cands = (nwByInvDtAmt.get(oInv + '|' + oDt + '|' + oAmt) || []).filter(r => !old.has(r.k) && !claimedNew.has(r.k));
+        if (cands.length === 1) {
+          n = cands[0];
+        } else if (!cands.length) {
+          // Also check same invNo + invDate with reduced amount & similar vendor prefix
+          const cands2 = (nwByInvDt.get(oInv + '|' + oDt) || []).filter(r => !old.has(r.k) && !claimedNew.has(r.k) && normKeyPart(r.f[2]).slice(0, 6) === normKeyPart(o.f[2]).slice(0, 6));
+          if (cands2.length === 1) n = cands2[0];
+        }
+        if (n) {
+          claimedNew.add(n.k);
+          renamedOldToNew.set(n.k, o);
+          renamedCnt++;
+        }
+      }
+    }
     if (!n) {
       add.push({ r: o, at: TODAY, kind: 'Full', paid: +val(o, 5) || 0, reason: 'missing' });
     } else {
@@ -506,20 +553,22 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
 
   let autoLdCnt = 0;
   rows.forEach(n => {
-    const o = old.get(n.k);
+    const o = old.get(n.k) || renamedOldToNew.get(n.k);
     if (o) {
-      n.ed = o.ed || {};
+      n.ed = Object.assign({}, o.ed || {});
+      delete n.ed[2]; // Always keep fresh Vendor Name from sheet
       if (o.gst != null) n.gst = o.gst;
       if (o.tdsRate != null) n.tdsRate = o.tdsRate;
       if (o.tdsAmt != null) n.tdsAmt = o.tdsAmt;
       if (o.netPayable != null) n.netPayable = o.netPayable;
       if (Array.isArray(o.utrs) && o.utrs.length) n.utrs = o.utrs;
     }
+    const prevLd = prevLoaded.get(n.k) || (o && o.ld && o.ld.on ? o.ld : null);
     if (n._autoLd) {
       n.ld = Object.assign({ by: (CUR_USER && CUR_USER.email) || 'sheet', approvedBy: '', approvedAt: '' }, n._autoLd);
       autoLdCnt++;
-    } else if (prevLoaded.has(n.k)) {
-      n.ld = Object.assign({}, prevLoaded.get(n.k));
+    } else if (prevLd) {
+      n.ld = Object.assign({}, prevLd);
       const curAmt = +n.f[5] || 0;
       if (curAmt > 0 && (+n.ld.amt || 0) > curAmt) n.ld.amt = curAmt;
     }
@@ -531,7 +580,7 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
     pushUploadVersion(S.asof.split('|')[0] || 'Previous Snapshot', S.inv, `${S.inv.length} rows before ${sourceName}`);
   }
 
-  let movedPaidCnt = 0, keptOutCnt = 0;
+  let movedPaidCnt = 0, keptOutCnt = 0, droppedCnt = 0;
   const finalRows = [...rows];
   const finalKeys = new Set(finalRows.map(r => r.k));
 
@@ -548,17 +597,21 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
         }
       });
     } else {
-      const paidIdxSet = await openDiffPreviewModal(add, old.size, rows.length, sourceName, unmappedVendors);
-      if (paidIdxSet === null) {
+      const decisions = await openDiffPreviewModal(add, old.size, rows.length, sourceName, unmappedVendors);
+      if (decisions === null) {
         toast('Upload cancelled — nothing changed');
         return false;
       }
       add.forEach((item, idx) => {
-        if (paidIdxSet.has(idx)) {
+        const dec = decisions.get(idx) || 'keep';
+        if (dec === 'paid') {
           const entry = makePaidEntry(item.r, item.kind, item.paid, TODAY, '');
           S.paid.unshift(entry);
           addAudit('Marked Paid (Upload Diff)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding (' + inr(entry.origAmt) + ')', 'Payment Complete (' + inr(entry.paid) + ')');
           movedPaidCnt++;
+        } else if (dec === 'drop') {
+          addAudit('Removed Stale Row (Upload Diff)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding (' + inr(item.paid) + ')', 'Removed');
+          droppedCnt++;
         } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
           // User chose "Keep Outstanding"
           finalRows.push(item.r);
@@ -590,7 +643,9 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
   if (autoLdCnt) parts.push(autoLdCnt + ' auto-loaded');
   if (rows._dedupCount) parts.push(rows._dedupCount + ' duplicate names unified');
   if (movedPaidCnt) parts.push(movedPaidCnt + ' marked Paid');
+  if (renamedCnt) parts.push(renamedCnt + ' vendor names updated');
   if (keptOutCnt) parts.push(keptOutCnt + ' kept Outstanding');
+  if (droppedCnt) parts.push(droppedCnt + ' removed');
   if (rec.restored) parts.push(rec.restored + ' restored from Paid');
   if (rec.review) parts.push(rec.review + ' flagged Needs Review');
   addLog(isAuto ? 'Google Sheet Auto-Sync' : 'Outstanding Uploaded', `${sourceName} (${parts.join(' · ')})`);
@@ -841,22 +896,28 @@ function updateGSheetUI(state = 'idle', tip = '') {
 async function acceptPendingPaidDiff() {
   if (!PENDING_PAID_DIFF || !PENDING_PAID_DIFF.items || !PENDING_PAID_DIFF.items.length) return;
   const { items, oldCount, newCount, sourceName } = PENDING_PAID_DIFF;
-  const paidIdxSet = await openDiffPreviewModal(items, oldCount, newCount, sourceName || 'Google Sheet Sync');
-  if (paidIdxSet === null) return;
-  let moved = 0;
+  const decisions = await openDiffPreviewModal(items, oldCount, newCount, sourceName || 'Google Sheet Sync');
+  if (decisions === null) return;
+  let moved = 0, dropped = 0;
   items.forEach((item, idx) => {
-    if (paidIdxSet.has(idx)) {
+    const dec = decisions.get(idx) || 'keep';
+    if (dec === 'paid') {
       const entry = makePaidEntry(item.r, item.kind, item.paid, TODAY, '');
       S.paid.unshift(entry);
       const invIdx = S.inv.findIndex(r => r.k === item.r.k);
       if (invIdx >= 0 && item.reason === 'missing') S.inv.splice(invIdx, 1);
       addAudit('Marked Paid (Sync Diff)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding', 'Payment Complete (' + inr(entry.paid) + ')');
       moved++;
+    } else if (dec === 'drop') {
+      const invIdx = S.inv.findIndex(r => r.k === item.r.k);
+      if (invIdx >= 0 && item.reason === 'missing') S.inv.splice(invIdx, 1);
+      addAudit('Removed Stale Row (Sync Diff)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding', 'Removed');
+      dropped++;
     }
   });
   PENDING_PAID_DIFF = null;
   sv();
-  toast(moved ? `${moved} invoice(s) moved to Payment Complete` : 'Kept all invoices in Outstanding');
+  toast(moved || dropped ? `${moved} moved to Paid${dropped ? ` · ${dropped} removed` : ''}` : 'Kept all invoices in Outstanding');
   render();
 }
 

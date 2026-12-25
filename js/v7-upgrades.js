@@ -38,9 +38,12 @@ ingestOutRows = async function (rows, sourceName, opts = {}) {
     assignStableKeys(S.inv);
     assignStableKeys(rows);
     const nw = new Map(rows.map(r => [r.k, r]));
+    const nwIda = new Set(rows.map(r => normKeyPart(r.f[4]) + '|' + pd(r.f[6]) + '|' + Math.round(+r.f[5] || 0)));
     const hasDiffs = S.inv.some(o => {
       const n = nw.get(o.k);
-      return !n || ((+val(o, 5) || 0) - (+n.f[5] || 0)) > 1;
+      if (n) return ((+val(o, 5) || 0) - (+n.f[5] || 0)) > 1;
+      const ida = normKeyPart(val(o, 4)) + '|' + pd(val(o, 6)) + '|' + Math.round(+val(o, 5) || 0);
+      return !nwIda.has(ida);
     });
     // If there are missing/reduced rows, openDiffPreviewModal handles full interactive confirmation
     if (!hasDiffs) {
