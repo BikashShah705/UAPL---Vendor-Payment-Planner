@@ -36,7 +36,7 @@ const LS={
 };
 ['inv','paid','master','asof','sec'].forEach(k=>{try{localStorage.removeItem('vpp2_'+k)}catch(e){}});
 
-let S={inv:[],paid:[],master:[],asof:'',utr:[],versions:[],audit:[],needsReview:[],templates:{},lastBackup:''};
+let S={inv:[],paid:[],master:[],asof:'',utr:[],versions:[],audit:[],needsReview:[],templates:{},lastBackup:'',stmt:{batches:[],mappings:{},ledger:[],histPending:[],actions:[],summaries:[]}};
 const sv=()=>{LS.s('inv',S.inv);LS.s('paid',S.paid)};
 let T='dash',CH=[],PLCH=[],PCH=[],LQ='',MQ='';
 const F={site:new Set,type:new Set,cat:new Set,vendor:new Set,st:'due',q:'',multi:true,chip:''};
@@ -74,6 +74,14 @@ const pct=(a,b)=>b?((a/b)*100).toFixed(1)+'%':'0%';
 const sum=a=>a.reduce((s,e)=>s+e.amt,0);
 
 /* === PART 1 & 2 CORE HELPERS: STABLE KEY, PAID METADATA, RECONCILE, AUDIT === */
+
+function dateToFY(d){
+  if(!isValidDate(d))return '';
+  const y=+d.slice(0,4), m=+d.slice(5,7);
+  const fyStart=m>=4?y:y-1;
+  return fyStart+'-'+String((fyStart+1)%100).padStart(2,'0');
+}
+
 function normKeyPart(s){
   return String(s||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
 }
@@ -140,7 +148,13 @@ function makePaidEntry(r,kind='Manual',paidAmt=null,at=TODAY,utr=''){
     normKey,
     utr:String(utr||'').trim().toUpperCase(),
     utrs:Array.isArray(r?.utrs)?r.utrs:[],
-    by:(typeof CUR_USER!=='undefined'&&CUR_USER)?CUR_USER.email:'system'
+    by:(typeof CUR_USER!=='undefined'&&CUR_USER)?CUR_USER.email:'system',
+    fy:r?.fy||dateToFY(invDate)||dateToFY(at||TODAY),
+    source:r?.source||'app',
+    batchId:r?.batchId||'',
+    historical:!!r?.historical,
+    refNo:r?.refNo||String(val(r,4)||'').trim(),
+    adjustments:Array.isArray(r?.adjustments)?r.adjustments:[]
   };
 }
 function enrichPaidEntry(p){
@@ -155,6 +169,12 @@ function enrichPaidEntry(p){
   p.utr=String(p.utr||'').trim().toUpperCase();
   if(!Array.isArray(p.utrs))p.utrs=[];
   p.by=p.by||'';
+  p.fy=p.fy||dateToFY(p.invDate)||dateToFY(p.at)||'';
+  p.source=p.source||'app';
+  p.batchId=p.batchId||'';
+  p.historical=!!p.historical;
+  p.refNo=p.refNo||p.invNo||'';
+  if(!Array.isArray(p.adjustments))p.adjustments=[];
   return p;
 }
 function hasPaidUtr(p){

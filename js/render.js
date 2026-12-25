@@ -39,7 +39,7 @@ function finMetrics(R){
   const vm={};pay.forEach(e=>vm[e.v]=(vm[e.v]||0)+e.amt);
   const vSort=Object.entries(vm).sort((a,b)=>b[1]-a[1]);
   const top3Amt=vSort.slice(0,3).reduce((s,x)=>s+x[1],0),top5Amt=vSort.slice(0,5).reduce((s,x)=>s+x[1],0);
-  return{tot,pay,payAmt,crit,critAmt,w7,w7Amt,w14,w14Amt,w30,w30Amt,wAvgOd,avgCp,vSort,top3Amt,top5Amt,unmap:R.filter(e=>e.site==='Unassigned'),paidTot:S.paid.reduce((s,x)=>s+x.paid,0)};
+  return{tot,pay,payAmt,crit,critAmt,w7,w7Amt,w14,w14Amt,w30,w30Amt,wAvgOd,avgCp,vSort,top3Amt,top5Amt,unmap:R.filter(e=>e.site==='Unassigned'),paidTot:S.paid.filter(x=>!x.historical).reduce((s,x)=>s+x.paid,0)};
 }
 
 function initChartDefaults(){if(!window.Chart)return;Chart.defaults.color=getC('--mut');Chart.defaults.borderColor=getC('--line');}
@@ -374,7 +374,7 @@ function rPaid(){
   CH.push(new Chart($('#pdTrend'),{type:'bar',data:{labels:td.map(fd),datasets:[{data:td.map(d=>byD[d]),backgroundColor:getC('--c1'),borderRadius:6}]},options:{...base,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'Cleared: '+inr(c.parsed.y)}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:v=>inrS(v)}}}}}));
 }
 
-const KL={Full:'Paid',Part:'Part Paid',Manual:'Marked Paid'};
+const KL={Full:'Paid',Part:'Part Paid',Manual:'Marked Paid',Statement:'Historical (Stmt)'};
 const PAID_SEL=new Set();
 function togPaidSel(i,chk){if(chk)PAID_SEL.add(i);else PAID_SEL.delete(i);renderPaidBulkBar();}
 function togPaidSelAll(chk){const L=pList();if(chk)L.forEach(x=>PAID_SEL.add(x.i));else PAID_SEL.clear();$$('.paid-chk').forEach(c=>c.checked=chk);renderPaidBulkBar();}

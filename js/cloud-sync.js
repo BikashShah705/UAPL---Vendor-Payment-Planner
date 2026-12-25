@@ -17,6 +17,13 @@ function normalizeState(d){
       if(r.tdsAmt!=null)o.tdsAmt=r.tdsAmt;
       if(r.netPayable!=null)o.netPayable=r.netPayable;
       if(Array.isArray(r.utrs)&&r.utrs.length)o.utrs=r.utrs;
+      o.fy=r.fy||dateToFY(pd(r.f?.[6]))||dateToFY(pd(r.f?.[8]))||'';
+      o.source=r.source||'app';
+      o.batchId=r.batchId||'';
+      o.historical=!!r.historical;
+      o.refNo=r.refNo||String(r.f?.[4]||'').trim();
+      if(r.utr)o.utr=r.utr;
+      if(Array.isArray(r.adjustments)&&r.adjustments.length)o.adjustments=r.adjustments;
       return o;
     }):[];
     assignStableKeys(S.inv);
@@ -32,6 +39,12 @@ function normalizeState(d){
       utr:p.utr||'',
       utrs:Array.isArray(p.utrs)?p.utrs:[],
       by:p.by||'',
+      fy:p.fy||'',
+      source:p.source||'app',
+      batchId:p.batchId||'',
+      historical:!!p.historical,
+      refNo:p.refNo||'',
+      adjustments:Array.isArray(p.adjustments)?p.adjustments:[],
       r:{f:Array.isArray(p.r?.f)?p.r.f:[],cat:p.r?.cat||'',k:p.r?.k||'',ed:p.r?.ed||{}}
     })):[];
     S.master=Array.isArray(d.S.master)?d.S.master.map(m=>({v:m.v||'',s:Array.isArray(m.s)?m.s:[],d:m.d||{}})):[];
@@ -41,6 +54,15 @@ function normalizeState(d){
     S.needsReview=Array.isArray(d.S.needsReview)?d.S.needsReview.slice(0,200):[];
     S.templates=(d.S.templates&&typeof d.S.templates==='object')?d.S.templates:{};
     S.lastBackup=d.S.lastBackup||'';
+    const st=d.S.stmt||{};
+    S.stmt={
+      batches:Array.isArray(st.batches)?st.batches.slice(0,25):[],
+      mappings:(st.mappings&&typeof st.mappings==='object')?st.mappings:{},
+      ledger:Array.isArray(st.ledger)?st.ledger:[],
+      histPending:Array.isArray(st.histPending)?st.histPending:[],
+      actions:Array.isArray(st.actions)?st.actions:[],
+      summaries:Array.isArray(st.summaries)?st.summaries:[]
+    };
     reconcilePaidWithInv(false);
   }
   if(d.SEC){SEC=Object.assign({},UG_DEF,d.SEC);SEC.perms=Object.assign({},UG_DEF.perms,d.SEC.perms||{});delete SEC.users;delete SEC.passkey;if(!Array.isArray(SEC.logs))SEC.logs=[];}
@@ -106,7 +128,7 @@ async function cloudPush(immediate=false){
 }
 
 const _origLSs=LS.s.bind(LS);
-LS.s=function(k,v){const ok=_origLSs(k,v);if(ok&&!IS_PULLING&&['inv','paid','master','asof','sec'].includes(k))cloudPush();return ok;};
+LS.s=function(k,v){const ok=_origLSs(k,v);if(ok&&!IS_PULLING&&['inv','paid','master','asof','sec','stmt'].includes(k))cloudPush();return ok;};
 
 upMas=async function(e){
   const f=e.target.files[0];e.target.value='';if(!f)return;

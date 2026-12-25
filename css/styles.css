@@ -343,3 +343,12 @@ tr.is-loaded:hover td{background:rgba(245,158,11,.15)}
   .cal-amt{font-size:9.5px}
   .v8-undo-bar{width:92vw;justify-content:space-between;padding:8px 12px}
 }
+
+
+/* === V9: STATEMENT IMPORT & FY LEDGER === */
+tr.stmt-diff-row td{background:var(--bad-bg)!important}
+@media(max-width:480px){
+  .ptabs{gap:4px}
+  .ptabs button{padding:6px 10px;font-size:11.5px}
+  .kpis{grid-template-columns:1fr}
+}
