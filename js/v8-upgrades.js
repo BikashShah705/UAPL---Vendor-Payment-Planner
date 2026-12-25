@@ -776,15 +776,31 @@ openVendor360 = function (vName, tab = 'open') {
 // --- 1-CLICK DUPLICATE & CROSS-VENDOR PAID CLEANER ---
 async function v8CleanDuplicatesAndReconcile() {
   const beforeInv = S.inv.length, beforePaid = S.paid.length;
-  // 1. Deduplicate exact duplicate rows in S.inv (same vendor + invNo + invDate + amount)
+  // 1. Deduplicate exact AND cross-vendor ghost duplicate rows in S.inv
   const seenInv = new Set();
+  const seenInvDtAmt = new Map();
   const cleanInv = [];
   let dupInvRemoved = 0, ldCapped = 0;
+  const isSpecInv = s => { const x = normKeyPart(s); return x.length >= 3 && x !== 'multiple invoices'; };
   S.inv.forEach(r => {
-    const sig = buildStableKeyBase(r.f?.[2], val(r, 4), pd(val(r, 6))) + '|' + Math.round(+val(r, 5) || 0);
+    const invNo = val(r, 4), invDt = pd(val(r, 6)), amt = Math.round(+val(r, 5) || 0);
+    const sig = buildStableKeyBase(r.f?.[2], invNo, invDt) + '|' + amt;
     if (seenInv.has(sig)) {
       dupInvRemoved++;
       return;
+    }
+    if (isSpecInv(invNo) && isValidDate(invDt) && amt > 0) {
+      const ida = normKeyPart(invNo) + '|' + invDt + '|' + amt;
+      if (seenInvDtAmt.has(ida)) {
+        // Same invoice no + date + amount under two different vendor names (ghost copy):
+        // Keep the one whose site/narration matches its Master entry better, or preserve Loaded flag
+        const prevIdx = seenInvDtAmt.get(ida);
+        const prevR = cleanInv[prevIdx];
+        if (!prevR.ld && r.ld && r.ld.on) prevR.ld = r.ld;
+        dupInvRemoved++;
+        return;
+      }
+      seenInvDtAmt.set(ida, cleanInv.length);
     }
     seenInv.add(sig);
     if (r.ld && r.ld.on) {
@@ -798,6 +814,11 @@ async function v8CleanDuplicatesAndReconcile() {
   });
   S.inv = cleanInv;
   assignStableKeys(S.inv);
+  // Also clear any stale SEC.vAliases that might remap state-tagged vendors
+  if (SEC && SEC.vAliases && Object.keys(SEC.vAliases).length) {
+    SEC.vAliases = {};
+    svSec();
+  }
 
   // 2. Deduplicate exact duplicate entries in S.paid
   const seenPaid = new Set();

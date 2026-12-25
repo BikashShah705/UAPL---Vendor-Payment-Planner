@@ -520,18 +520,30 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
       const oDt = pd(val(o, 6));
       const oAmt = Math.round(+val(o, 5) || 0);
       if (isSpecificInv(oInv) && isValidDate(oDt)) {
-        const cands = (nwByInvDtAmt.get(oInv + '|' + oDt + '|' + oAmt) || []).filter(r => !old.has(r.k) && !claimedNew.has(r.k));
-        if (cands.length === 1) {
-          n = cands[0];
-        } else if (!cands.length) {
-          // Also check same invNo + invDate with reduced amount & similar vendor prefix
-          const cands2 = (nwByInvDt.get(oInv + '|' + oDt) || []).filter(r => !old.has(r.k) && !claimedNew.has(r.k) && normKeyPart(r.f[2]).slice(0, 6) === normKeyPart(o.f[2]).slice(0, 6));
-          if (cands2.length === 1) n = cands2[0];
-        }
-        if (n) {
+        // First try unclaimed new rows with same invNo + invDate + amt (vendor renamed)
+        const allAmtMatches = nwByInvDtAmt.get(oInv + '|' + oDt + '|' + oAmt) || [];
+        const freshCands = allAmtMatches.filter(r => !old.has(r.k) && !claimedNew.has(r.k));
+        if (freshCands.length >= 1) {
+          n = freshCands[0];
           claimedNew.add(n.k);
           renamedOldToNew.set(n.k, o);
           renamedCnt++;
+        } else if (allAmtMatches.length >= 1) {
+          // The incoming sheet ALREADY has this exact invoice (invNo + invDate + amt) under the corrected vendor name
+          // (which was already in S.inv as a duplicate from an earlier Keep Outstanding sync).
+          // Silently drop this stale old-vendor ghost row instead of flagging it Missing!
+          n = allAmtMatches[0];
+          if (!renamedOldToNew.has(n.k)) renamedOldToNew.set(n.k, o);
+          renamedCnt++;
+        } else {
+          // Check same invNo + invDate with reduced amount & similar vendor prefix
+          const cands2 = (nwByInvDt.get(oInv + '|' + oDt) || []).filter(r => !claimedNew.has(r.k) && normKeyPart(r.f[2]).slice(0, 6) === normKeyPart(o.f[2]).slice(0, 6));
+          if (cands2.length === 1) {
+            n = cands2[0];
+            claimedNew.add(n.k);
+            renamedOldToNew.set(n.k, o);
+            renamedCnt++;
+          }
         }
       }
     }

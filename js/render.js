@@ -328,7 +328,7 @@ function edR(i){
 function svR(i){
   const r=S.inv[i];if(!r)return;
   const oldAmt=+val(r,5)||0, oldDue=val(r,8)||'';
-  COLS.forEach((c,j)=>{let v=$('#ef'+j).value;if(c[1]==='n')v=v===''?'':+v;if(c[1]==='d'&&v===''&&r.f[j]&&!/^\d{4}-/.test(r.f[j]))return;if(v===r.f[j])delete r.ed[j];else r.ed[j]=v});
+  COLS.forEach((c,j)=>{let v=$('#ef'+j).value;if(c[1]==='n')v=v===''?'':+v;if(c[1]==='d'&&v===''&&r.f[j]&&!/^\d{4}-/.test(r.f[j]))return;if(j===2){r.f[2]=String(v||'').trim();delete r.ed[2];return;}if(v===r.f[j])delete r.ed[j];else r.ed[j]=v});
   const gstV=$('#efGst')?.value??'', tdsRV=$('#efTdsR')?.value??'', tdsAV=$('#efTdsA')?.value??'';
   if(gstV==='')delete r.gst;else r.gst=+gstV;
   if(tdsRV==='')delete r.tdsRate;else r.tdsRate=+tdsRV;
