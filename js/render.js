@@ -556,10 +556,232 @@ function expPaid(){
 }
 
 /* 7. VENDOR MASTER */
+function getMasterVendorId(m){
+  if(!m||!m.d)return '';
+  const k=Object.keys(m.d).find(x=>/^vendor\s*id$/i.test(x.trim()))||Object.keys(m.d).find(x=>/vendor\s*id/i.test(x));
+  return k?String(m.d[k]||'').trim():'';
+}
+function setMasterVendorId(m,vid){
+  if(!m)return;
+  m.d=m.d||{};
+  const k=Object.keys(m.d).find(x=>/^vendor\s*id$/i.test(x.trim()))||'Vendor ID';
+  const clean=String(vid||'').trim().toUpperCase();
+  if(clean)m.d[k]=clean;
+  else delete m.d[k];
+}
+function findMasterByVendorId(vid,excludeIdx=-1){
+  const target=nk(vid);
+  if(!target)return -1;
+  return S.master.findIndex((m,i)=>{
+    if(i===excludeIdx)return false;
+    const raw=getMasterVendorId(m);
+    if(!raw)return false;
+    return raw.split(/\s*\/\s*/).some(part=>nk(part)===target);
+  });
+}
+function propagateVendorRename(oldName,newName){
+  const oNk=nk(oldName), nClean=String(newName||'').trim();
+  if(!oNk||!nClean||oNk===nk(nClean))return {inv:0,paid:0,utr:0,stmt:0};
+  let invC=0,paidC=0,utrC=0,stmtC=0;
+  S.inv.forEach(r=>{
+    if(nk(r.f?.[2])===oNk){
+      r.f[2]=nClean;
+      if(r.ed&&2 in r.ed)delete r.ed[2];
+      invC++;
+    }
+  });
+  if(invC && typeof assignStableKeys==='function')assignStableKeys(S.inv);
+  S.paid.forEach(p=>{
+    const pv=p.vendor||p.r?.f?.[2]||'';
+    if(nk(pv)===oNk){
+      p.vendor=nClean;
+      if(p.r&&Array.isArray(p.r.f))p.r.f[2]=nClean;
+      if(p.r&&p.r.ed&&2 in p.r.ed)delete p.r.ed[2];
+      if(typeof buildStableKeyBase==='function')p.normKey=buildStableKeyBase(nClean,p.invNo||p.r?.f?.[4]||'',p.invDate||p.r?.f?.[6]||'');
+      paidC++;
+    }
+  });
+  if(Array.isArray(S.utr)){
+    S.utr.forEach(u=>{if(nk(u.v)===oNk){u.v=nClean;utrC++;}});
+  }
+  if(S.stmt){
+    (S.stmt.ledger||[]).forEach(x=>{if(nk(x.vendor)===oNk){x.vendor=nClean;stmtC++;}});
+    (S.stmt.histPending||[]).forEach(x=>{if(nk(x.vendor)===oNk){x.vendor=nClean;stmtC++;}});
+  }
+  if(invC||paidC)sv();
+  if(utrC)LS.s('utr',S.utr);
+  if(stmtC)LS.s('stmt',S.stmt);
+  return {inv:invC,paid:paidC,utr:utrC,stmt:stmtC};
+}
+function checkDupVendorIdUI(){
+  const box=$('#mIdWarn');if(!box)return;
+  const vid=($('#mid')?.value||'').trim();
+  if(!vid){box.innerHTML='';return;}
+  const hitIdx=findMasterByVendorId(vid);
+  if(hitIdx>=0){
+    const ex=S.master[hitIdx];
+    box.innerHTML=`<div class="gs-banner" style="margin-top:10px;margin-bottom:0;border-left-color:var(--amb);background:var(--amb-bg)">
+      <div><b>⚠ Duplicate Vendor ID (${esc(vid.toUpperCase())}):</b> Already assigned to <b>${esc(ex.v)}</b> (${esc(ex.s.join(', ')||'No site')} · ${esc(ex.d?.Type||'Unset')}).</div>
+      <div class="row" style="margin:0">
+        <button type="button" class="btn xs pri" onclick="addM()">Merge / Update</button>
+        <button type="button" class="btn xs inf" onclick="editMasterVendorModal(${hitIdx})">${IC.edit} Edit Existing</button>
+      </div>
+    </div>`;
+  }else{
+    box.innerHTML='';
+  }
+}
+function mergeMasterVendorEntries(targetIdx,sourceIdx,finalName,extraSitesStr,newType,newVid,cascade=true){
+  const target=S.master[targetIdx];
+  if(!target)return;
+  const oldTargetName=target.v;
+  const src=sourceIdx>=0&&sourceIdx!==targetIdx?S.master[sourceIdx]:null;
+  const oldSrcName=src?src.v:'';
+  if(finalName&&finalName.trim())target.v=finalName.trim();
+  if(src){
+    (src.s||[]).forEach(s=>{if(s&&!target.s.includes(s))target.s.push(s);});
+    Object.entries(src.d||{}).forEach(([dk,dv])=>{
+      if(!dv)return;
+      if(!target.d[dk])target.d[dk]=dv;
+      else if(nk(target.d[dk])!==nk(dv)&&!/vendor\s*id/i.test(dk)){
+        const parts=target.d[dk].split(' / ');
+        dv.split(' / ').forEach(x=>{if(x&&!parts.includes(x))parts.push(x);});
+        target.d[dk]=parts.join(' / ');
+      }
+    });
+  }
+  if(extraSitesStr){
+    extraSitesStr.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x=>{if(!target.s.includes(x))target.s.push(x);});
+  }
+  if(newType)target.d.Type=newType;
+  if(newVid)setMasterVendorId(target,newVid);
+  if(src&&sourceIdx>=0&&sourceIdx!==targetIdx){
+    S.master.splice(sourceIdx,1);
+  }
+  let c1={inv:0,paid:0,utr:0,stmt:0},c2={inv:0,paid:0,utr:0,stmt:0};
+  if(cascade){
+    if(oldTargetName&&nk(oldTargetName)!==nk(target.v))c1=propagateVendorRename(oldTargetName,target.v);
+    if(oldSrcName&&nk(oldSrcName)!==nk(target.v))c2=propagateVendorRename(oldSrcName,target.v);
+  }
+  LS.s('master',S.master);
+  const totInv=c1.inv+c2.inv,totPaid=c1.paid+c2.paid,totUtr=c1.utr+c2.utr;
+  addLog('Merged/Renamed Vendor',`${oldSrcName||oldTargetName} → ${target.v}${newVid?' ('+newVid.toUpperCase()+')':''}`);
+  if(typeof addAudit==='function')addAudit('Vendor Master Merge/Rename',target.v,oldSrcName||oldTargetName,`${target.v} (${getMasterVendorId(target)||'No ID'}) · Updated ${totInv} inv, ${totPaid} paid, ${totUtr} UTR`);
+  closeModal();
+  toast(`Saved & merged into "${target.v}"${totInv||totPaid?` · Synced ${totInv} open, ${totPaid} paid`:''}`);
+  render();
+}
+function openVendorDupMergeModal(existingIdx,incoming){
+  const ex=S.master[existingIdx];if(!ex)return;
+  const exId=getMasterVendorId(ex);
+  const srcIdx=incoming.sourceIdx!=null?incoming.sourceIdx:-1;
+  modal(`
+    <h3>⚠ Duplicate Vendor ID / Match Found</h3>
+    <p class="note" style="margin-bottom:12px">Vendor ID <b>${esc((incoming.vid||exId).toUpperCase())}</b> already exists in Vendor Master. Choose how to merge so no duplicate is created:</p>
+    <div class="grid" style="margin-bottom:12px">
+      <div class="card" style="padding:12px;background:var(--card-alt);margin:0">
+        <div class="note" style="font-weight:700;text-transform:uppercase">Existing in Master</div>
+        <div style="font-weight:700;font-size:14px;margin:4px 0">${esc(ex.v)}</div>
+        <div class="note">ID: <b>${esc(exId||'—')}</b> · Sites: <b>${esc(ex.s.join(', ')||'—')}</b> · Type: <b>${esc(ex.d?.Type||'—')}</b></div>
+      </div>
+      <div class="card" style="padding:12px;background:var(--pri2);margin:0">
+        <div class="note" style="font-weight:700;text-transform:uppercase">Your Entered Details</div>
+        <div style="font-weight:700;font-size:14px;margin:4px 0">${esc(incoming.v)}</div>
+        <div class="note">ID: <b>${esc((incoming.vid||exId||'—').toUpperCase())}</b> · Sites: <b>${esc(incoming.s||'—')}</b> · Type: <b>${esc(incoming.t||'—')}</b></div>
+      </div>
+    </div>
+    <label class="chk" style="margin-bottom:14px"><input id="vmCascade" type="checkbox" checked> Also update vendor name across Outstanding, Payment Complete, UTR &amp; Statement Ledger</label>
+    <div class="row" style="justify-content:flex-end;margin:0;gap:8px">
+      <button type="button" class="btn sm" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn sm inf" id="vmKeepOldBtn">${IC.check} Merge &amp; Keep "${esc(ex.v)}"</button>
+      <button type="button" class="btn sm pri" id="vmUseNewBtn">${IC.check} Merge &amp; Rename to "${esc(incoming.v)}"</button>
+    </div>
+  `,false);
+  $('#vmKeepOldBtn').onclick=()=>{
+    const casc=!!$('#vmCascade')?.checked;
+    if(casc && nk(incoming.v)!==nk(ex.v))propagateVendorRename(incoming.v,ex.v);
+    mergeMasterVendorEntries(existingIdx,srcIdx,ex.v,incoming.s,incoming.t,incoming.vid||exId,casc);
+  };
+  $('#vmUseNewBtn').onclick=()=>{
+    const casc=!!$('#vmCascade')?.checked;
+    mergeMasterVendorEntries(existingIdx,srcIdx,incoming.v,incoming.s,incoming.t,incoming.vid||exId,casc);
+  };
+}
+function editMasterVendorModal(idx){
+  const m=S.master[idx];if(!m)return;
+  const curId=getMasterVendorId(m);
+  const curSites=(m.s||[]).join(', ');
+  const curType=m.d?.Type||'';
+  modal(`
+    <h3>${IC.edit} Edit / Rename Vendor Master</h3>
+    <p class="note" style="margin-bottom:10px">Rename this vendor if its name changed in your Outstanding Sheet, or update Vendor ID / Site(s) / Type.</p>
+    <div class="fg">
+      <label style="grid-column:1/-1">Vendor Name<input id="emV" type="text" value="${esc(m.v)}"></label>
+      <label>Vendor ID<input id="emId" type="text" value="${esc(curId)}" placeholder="e.g. UG7788" oninput="checkEditMasterIdDup(${idx})"></label>
+      <label>Site(s)<input id="emS" type="text" value="${esc(curSites)}" placeholder="e.g. Pune, Mumbai"></label>
+      <label>Vendor Type<input id="emT" type="text" value="${esc(curType)}" placeholder="Purchase / Service"></label>
+    </div>
+    <div id="emIdWarn"></div>
+    <label class="chk" style="margin:10px 0 14px"><input id="emCasc" type="checkbox" checked> Also rename across Outstanding, Payment Complete, UTR &amp; Statement Ledger</label>
+    <div class="row" style="justify-content:flex-end;margin:0">
+      <button type="button" class="btn" onclick="closeModal()">Cancel</button>
+      <button type="button" class="btn pri" onclick="saveMasterVendorEdit(${idx})">${IC.check} Save Changes</button>
+    </div>
+  `,false);
+}
+function checkEditMasterIdDup(idx){
+  const box=$('#emIdWarn');if(!box)return;
+  const vid=($('#emId')?.value||'').trim();
+  if(!vid){box.innerHTML='';return;}
+  const hit=findMasterByVendorId(vid,idx);
+  box.innerHTML=hit>=0?`<div class="note" style="color:var(--amb);font-weight:700;margin-bottom:6px">⚠ Duplicate Vendor ID "${esc(vid.toUpperCase())}" already belongs to "${esc(S.master[hit].v)}". Saving will offer to Merge them.</div>`:'';
+}
+function saveMasterVendorEdit(idx){
+  const m=S.master[idx];if(!m)return;
+  const newName=($('#emV')?.value||'').trim();
+  const newId=($('#emId')?.value||'').trim().toUpperCase();
+  const newSitesStr=($('#emS')?.value||'').trim();
+  const newType=($('#emT')?.value||'').trim();
+  const cascade=!!$('#emCasc')?.checked;
+  if(!newName){toast('Vendor name cannot be empty');return;}
+
+  // Duplicate Vendor ID check against OTHER master rows
+  const idDupIdx=newId?findMasterByVendorId(newId,idx):-1;
+  if(idDupIdx>=0){
+    openVendorDupMergeModal(idDupIdx,{v:newName,s:newSitesStr,t:newType,vid:newId,sourceIdx:idx});
+    return;
+  }
+  // Duplicate exact Vendor Name check against OTHER master rows
+  const nameDupIdx=S.master.findIndex((x,i)=>i!==idx&&nk(x.v)===nk(newName));
+  if(nameDupIdx>=0){
+    openVendorDupMergeModal(nameDupIdx,{v:newName,s:newSitesStr,t:newType,vid:newId||getMasterVendorId(m),sourceIdx:idx});
+    return;
+  }
+
+  const oldName=m.v;
+  const oldId=getMasterVendorId(m);
+  m.v=newName;
+  m.s=newSitesStr?newSitesStr.split(/[,;\/&]/).map(canonS).filter((x,i,a)=>x&&a.indexOf(x)===i):[];
+  m.d=m.d||{};
+  if(newType)m.d.Type=newType;else delete m.d.Type;
+  setMasterVendorId(m,newId);
+
+  let stats={inv:0,paid:0,utr:0,stmt:0};
+  if(cascade && nk(oldName)!==nk(newName)){
+    stats=propagateVendorRename(oldName,newName);
+  }
+  LS.s('master',S.master);
+  addLog('Edited Vendor Master',`${oldName}${oldName!==newName?' → '+newName:''}${newId?' ('+newId+')':''}`);
+  if(typeof addAudit==='function')addAudit('Edited Vendor Master',newName,`${oldName} (${oldId||'No ID'})`,`${newName} (${newId||'No ID'}) · Sites: ${m.s.join(', ')||'—'}`);
+  closeModal();
+  const extra=(stats.inv||stats.paid||stats.utr)?` · Renamed in ${stats.inv} open, ${stats.paid} paid, ${stats.utr} UTR`:'';
+  toast('Vendor updated'+extra);
+  render();
+}
 function rMast(){
   const have=new Set(S.master.map(m=>nk(m.v))),miss=[...new Set(S.inv.map(r=>r.f[2]))].filter(v=>!have.has(nk(v))).sort(),el=$('#t-mast'),bs={};
   S.master.forEach(m=>m.s.forEach(s=>bs[s]=(bs[s]||0)+1));
-  el.innerHTML=`<div class="card"><div class="row-between" style="margin-bottom:8px"><h3>${IC.user} Vendor Master Directory</h3><label class="btn sm pri" data-perm="staffUpload">${IC.plus} Upload Vendor Master<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="upMas(event)"></label></div><p class="note">Upload your master sheet (Main Sheet with Vendor Name, Owner Site Short Name, Type). Smart Merge keeps manually added vendors safe.</p><div class="row" style="margin:10px 0 0"><span class="pill">${S.master.length} Total Vendors</span>${Object.entries(bs).map(([s,n])=>`<span class="pill site">${esc(s)}: ${n}</span>`).join('')}</div></div>${S.master.length?`<div class="grid" style="margin-bottom:16px"><div class="card"><h3>${IC.pin} Vendors Mapped by Site</h3><div class="cv-sm"><canvas id="msSite"></canvas></div></div><div class="card"><h3>${IC.tag} Vendor Type Mix (Purchase vs Service)</h3><div class="cv-sm"><canvas id="msType"></canvas></div></div></div>`:''}${miss.length?`<div class="card" style="border-left:4px solid var(--amb)"><h3>${miss.length} Unmapped Vendors in Outstanding Sheet</h3><p class="note">Click any vendor name to pre-fill the form below and assign their site.</p><div class="row" style="margin-top:10px;margin-bottom:0">${miss.map(v=>`<button class="btn xs" onclick="$('#mv').value=this.textContent;$('#ms').focus()">${esc(v)}</button>`).join('')}</div></div>`:''}<div class="card"><h3>${IC.plus} Add or Update Vendor</h3><div class="bar" style="margin-bottom:0"><div class="fld"><span>Vendor Name</span><input id="mv" type="text" placeholder="e.g. August Assortments"></div><div class="fld"><span>Site(s)</span><input id="ms" type="text" placeholder="e.g. Pune, Mumbai"></div><div class="fld"><span>Vendor Type</span><input id="mt" type="text" placeholder="Purchase / Service"></div><button class="btn pri" onclick="addM()" style="height:39px">${IC.check} Save Vendor</button></div></div><div class="card"><div class="row"><div class="search-wrap" style="min-width:260px;flex:1;max-width:420px">${IC.search}<input type="search" placeholder="Search vendor, site, GSTIN..." value="${esc(MQ)}" oninput="MQ=this.value;mTab()"></div></div><div id="mtb"></div></div>`;
+  el.innerHTML=`<div class="card"><div class="row-between" style="margin-bottom:8px"><h3>${IC.user} Vendor Master Directory</h3><label class="btn sm pri" data-perm="staffUpload">${IC.plus} Upload Vendor Master<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="upMas(event)"></label></div><p class="note">Upload your master sheet (Main Sheet with Vendor Name, Owner Site Short Name, Vendor ID, Type). Smart Merge keeps manually added vendors safe.</p><div class="row" style="margin:10px 0 0"><span class="pill">${S.master.length} Total Vendors</span>${Object.entries(bs).map(([s,n])=>`<span class="pill site">${esc(s)}: ${n}</span>`).join('')}</div></div>${S.master.length?`<div class="grid" style="margin-bottom:16px"><div class="card"><h3>${IC.pin} Vendors Mapped by Site</h3><div class="cv-sm"><canvas id="msSite"></canvas></div></div><div class="card"><h3>${IC.tag} Vendor Type Mix (Purchase vs Service)</h3><div class="cv-sm"><canvas id="msType"></canvas></div></div></div>`:''}${miss.length?`<div class="card" style="border-left:4px solid var(--amb)"><h3>${miss.length} Unmapped Vendors in Outstanding Sheet</h3><p class="note">Click any vendor name to pre-fill the form below and assign their site &amp; Vendor ID.</p><div class="row" style="margin-top:10px;margin-bottom:0">${miss.map(v=>`<button class="btn xs" onclick="$('#mv').value=this.textContent;$('#mid').focus()">${esc(v)}</button>`).join('')}</div></div>`:''}<div class="card"><h3>${IC.plus} Add or Update Vendor</h3><div class="bar" style="margin-bottom:0"><div class="fld"><span>Vendor Name</span><input id="mv" type="text" placeholder="e.g. August Assortments"></div><div class="fld"><span>Vendor ID</span><input id="mid" type="text" placeholder="e.g. UG7788" oninput="checkDupVendorIdUI()"></div><div class="fld"><span>Site(s)</span><input id="ms" type="text" placeholder="e.g. Pune, Mumbai"></div><div class="fld"><span>Vendor Type</span><input id="mt" type="text" placeholder="Purchase / Service"></div><button class="btn pri" onclick="addM()" style="height:39px">${IC.check} Save Vendor</button></div><div id="mIdWarn"></div></div><div class="card"><div class="row"><div class="search-wrap" style="min-width:260px;flex:1;max-width:420px">${IC.search}<input type="search" placeholder="Search vendor, Vendor ID, site, GSTIN..." value="${esc(MQ)}" oninput="MQ=this.value;mTab()"></div></div><div id="mtb"></div></div>`;
   mTab();if(!window.Chart||!S.master.length)return;initChartDefaults();
   const base={responsive:true,maintainAspectRatio:false},cols=[getC('--c1'),getC('--c4'),getC('--c2'),getC('--c5'),getC('--c3'),getC('--ok')],bsEnt=Object.entries(bs).sort((a,b)=>b[1]-a[1]);
   CH.push(new Chart($('#msSite'),{type:'doughnut',data:{labels:bsEnt.map(x=>x[0]),datasets:[{data:bsEnt.map(x=>x[1]),backgroundColor:cols,borderWidth:2,borderColor:getC('--card')}]},options:{...base,cutout:'58%',plugins:{legend:{position:'right'}}}}));
@@ -568,8 +790,60 @@ function rMast(){
 }
 function mTab(){
   const q=nk(MQ),L=S.master.map((m,i)=>({...m,i})).filter(m=>!q||nk(m.v+' '+m.s.join(' ')+' '+Object.values(m.d).join(' ')).includes(q)).slice(0,300);
-  $('#mtb').innerHTML=L.length?`<div class="tw" style="max-height:60vh"><table><thead><tr><th>Vendor Name (Click for 360°)</th><th>Mapped Sites</th><th>Additional Details</th><th>Action</th></tr></thead><tbody>${L.map(m=>`<tr class="k" data-v="${esc(m.v)}" onclick="openVendor360(this.dataset.v)"><td><b>${esc(m.v)}</b></td><td>${m.s.length?m.s.map(s=>`<span class="pill site">${esc(s)}</span>`).join(' '):'<span class="note">Not set</span>'}</td><td style="color:var(--mut);font-size:12.5px">${esc(Object.entries(m.d).map(([a,b])=>a+': '+b).join(' · '))}</td><td onclick="event.stopPropagation()"><div class="act"><button class="btn xs inf" data-v="${esc(m.v)}" onclick="openVendor360(this.dataset.v)">${IC.eye} 360°</button><button class="btn xs bad" onclick="delM(${m.i})">${IC.trash}</button></div></td></tr>`).join('')}</tbody></table></div>${S.master.length>300?'<p class="note" style="margin-top:8px">Showing first 300 matches. Use search to narrow down.</p>':''}`:'<p class="note" style="text-align:center;padding:16px">No vendors found. Upload your Vendor Master Excel.</p>';
+  const canEdit=(CUR_USER&&CUR_USER.role==='admin')||SEC.perms.staffEdit;
+  $('#mtb').innerHTML=L.length?`<div class="tw" style="max-height:60vh"><table><thead><tr><th>Vendor Name (Click for 360°)</th><th>Mapped Sites</th><th>Additional Details</th><th>Action</th></tr></thead><tbody>${L.map(m=>`<tr class="k" data-v="${esc(m.v)}" onclick="openVendor360(this.dataset.v)"><td><b>${esc(m.v)}</b></td><td>${m.s.length?m.s.map(s=>`<span class="pill site">${esc(s)}</span>`).join(' '):'<span class="note">Not set</span>'}</td><td style="color:var(--mut);font-size:12.5px">${esc(Object.entries(m.d).map(([a,b])=>a+': '+b).join(' · '))}</td><td onclick="event.stopPropagation()"><div class="act"><button class="btn xs inf" data-v="${esc(m.v)}" onclick="openVendor360(this.dataset.v)">${IC.eye} 360°</button>${canEdit?`<button class="btn xs" onclick="editMasterVendorModal(${m.i})" title="Edit / Rename Vendor">${IC.edit} Edit</button>`:''}<button class="btn xs bad" onclick="delM(${m.i})">${IC.trash}</button></div></td></tr>`).join('')}</tbody></table></div>${S.master.length>300?'<p class="note" style="margin-top:8px">Showing first 300 matches. Use search to narrow down.</p>':''}`:'<p class="note" style="text-align:center;padding:16px">No vendors found. Upload your Vendor Master Excel.</p>';
   if(typeof applyRBAC==='function')applyRBAC();
 }
-function addM(){const v=$('#mv').value.trim(),s=$('#ms').value.trim(),t=$('#mt').value.trim();if(!v){toast('Enter a vendor name');return}let e=S.master.find(m=>nk(m.v)===nk(v));if(!e){e={v,s:[],d:{}};S.master.push(e)}s.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x=>{if(!e.s.includes(x))e.s.push(x)});if(t)e.d.Type=t;LS.s('master',S.master);toast('Vendor saved');render();}
+function addM(){
+  const v=($('#mv')?.value||'').trim(), vid=($('#mid')?.value||'').trim().toUpperCase(), s=($('#ms')?.value||'').trim(), t=($('#mt')?.value||'').trim();
+  if(!v){toast('Enter a vendor name');return;}
+  // 1. Check Duplicate Vendor ID first
+  const idDupIdx=vid?findMasterByVendorId(vid):-1;
+  if(idDupIdx>=0){
+    const ex=S.master[idDupIdx];
+    if(nk(ex.v)!==nk(v)){
+      openVendorDupMergeModal(idDupIdx,{v,s,t,vid,sourceIdx:-1});
+      return;
+    }
+    // Exact same vendor name + same Vendor ID -> update cleanly in place
+    s.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x=>{if(!ex.s.includes(x))ex.s.push(x);});
+    if(t)ex.d.Type=t;
+    setMasterVendorId(ex,vid);
+    LS.s('master',S.master);
+    toast('Existing vendor updated');render();return;
+  }
+  // 2. Check existing vendor by exact or fuzzy name (respecting state tags)
+  const fk=typeof vFuzzyKey==='function'?vFuzzyKey(v):'';
+  const stTag=typeof extractVendorStateTag==='function'?extractVendorStateTag(v):'';
+  const nameIdx=S.master.findIndex(m=>{
+    if(nk(m.v)===nk(v))return true;
+    if(fk && typeof vFuzzyKey==='function' && vFuzzyKey(m.v)===fk){
+      const mTag=typeof extractVendorStateTag==='function'?extractVendorStateTag(m.v):'';
+      return mTag===stTag;
+    }
+    return false;
+  });
+  if(nameIdx>=0){
+    const ex=S.master[nameIdx];
+    const exId=getMasterVendorId(ex);
+    if(nk(ex.v)!==nk(v) || (vid && exId && nk(exId)!==nk(vid))){
+      openVendorDupMergeModal(nameIdx,{v,s,t,vid:vid||exId,sourceIdx:-1});
+      return;
+    }
+    s.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x=>{if(!ex.s.includes(x))ex.s.push(x);});
+    if(t)ex.d.Type=t;
+    if(vid)setMasterVendorId(ex,vid);
+    LS.s('master',S.master);
+    toast('Vendor updated');render();return;
+  }
+  // 3. Brand new vendor
+  const e={v,s:[],d:{}};
+  s.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x=>{if(!e.s.includes(x))e.s.push(x);});
+  if(t)e.d.Type=t;
+  if(vid)setMasterVendorId(e,vid);
+  S.master.push(e);
+  LS.s('master',S.master);
+  addLog('Added Vendor',`${v}${vid?' ('+vid+')':''}`);
+  toast('Vendor saved');render();
+}
 async function delM(i){if(await ask('Remove '+S.master[i].v+' from Vendor Master?')){S.master.splice(i,1);LS.s('master',S.master);render();toast('Vendor removed')}}

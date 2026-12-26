@@ -134,10 +134,14 @@ upMas=async function(e){
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
     const incoming=parseMas(await readWB(f));if(!incoming.length){toast('No vendors found in this file');return;}
-    const existingMap=new Map(S.master.map(m=>[nk(m.v),m]));let added=0,updated=0;
-    incoming.forEach(m=>{existingMap.has(nk(m.v))?updated++:added++;});
-    if(S.master.length&&!await ask(`Smart Merge Vendor Master:\n• ${added} new vendor(s) will be added\n• ${updated} existing vendor(s) will be updated\n• Your manually added vendors will remain safe.\n\nProceed?`))return;
-    incoming.forEach(m=>{const key=nk(m.v),ex=existingMap.get(key);if(!ex){S.master.push(m);existingMap.set(key,m);}else{m.s.forEach(s=>{if(!ex.s.includes(s))ex.s.push(s);});Object.entries(m.d).forEach(([dk,dv])=>{if(dv)ex.d[dk]=dv;});}});
+    const existingMap=new Map(S.master.map(m=>[nk(m.v),m]));
+    const existingById=new Map();
+    S.master.forEach(m=>{const vid=typeof getMasterVendorId==='function'?nk(getMasterVendorId(m)):'';if(vid)existingById.set(vid,m);});
+    const findEx=m=>{const vid=typeof getMasterVendorId==='function'?nk(getMasterVendorId(m)):'';return (vid&&existingById.get(vid))||existingMap.get(nk(m.v));};
+    let added=0,updated=0;
+    incoming.forEach(m=>{findEx(m)?updated++:added++;});
+    if(S.master.length&&!await ask(`Smart Merge Vendor Master:\n• ${added} new vendor(s) will be added\n• ${updated} existing vendor(s) will be updated (matched by Vendor ID & Name)\n• Your manually added vendors will remain safe.\n\nProceed?`))return;
+    incoming.forEach(m=>{const key=nk(m.v),vid=typeof getMasterVendorId==='function'?nk(getMasterVendorId(m)):'';const ex=findEx(m);if(!ex){S.master.push(m);existingMap.set(key,m);if(vid)existingById.set(vid,m);}else{m.s.forEach(s=>{if(!ex.s.includes(s))ex.s.push(s);});Object.entries(m.d).forEach(([dk,dv])=>{if(dv)ex.d[dk]=dv;});}});
     LS.s('master',S.master);addLog('Vendor Master Merged',`+${added} new, ${updated} updated`);toast(`Master merged: +${added} new · ${updated} updated`);render();
   }catch(err){toast('Could not read this file');}
 };

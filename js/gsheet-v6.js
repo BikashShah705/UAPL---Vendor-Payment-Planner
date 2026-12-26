@@ -201,19 +201,7 @@ parseMas = function (wb) {
   return [...mp.values()];
 };
 
-const _v6OrigAddM = addM;
-addM = function () {
-  const vRaw = $('#mv').value.trim(), s = $('#ms').value.trim(), t = $('#mt').value.trim();
-  if (!vRaw) { toast('Enter a vendor name'); return; }
-  const fk = vFuzzyKey(vRaw);
-  let e = S.master.find(m => nk(m.v) === nk(vRaw) || (fk && vFuzzyKey(m.v) === fk));
-  if (!e) { e = { v: vRaw, s: [], d: {} }; S.master.push(e); }
-  s.split(/[,;\/&]/).map(canonS).filter(Boolean).forEach(x => { if (!e.s.includes(x)) e.s.push(x); });
-  if (t) e.d.Type = t;
-  LS.s('master', S.master);
-  toast(e.v !== vRaw ? `Matched existing vendor: ${e.v}` : 'Vendor saved');
-  render();
-};
+// addM with Vendor ID duplicate check, merge & rename is handled in js/render.js
 
 // 1-Click Duplicate Vendor Scanner & Merger (cleans existing Firebase data too)
 async function scanAndMergeDuplicateVendors() {
