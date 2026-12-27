@@ -168,11 +168,13 @@ enr = function () {
   });
   return S.inv.map((r, i) => {
     const m = MM.get(nk(r.f[2])) || MM.get('fk:' + vFuzzyKey(r.f[2]));
+    const bs = parseBookingSite(val(r, 16));
     const n = nsite(val(r, 3)), ms = m && m.s.length ? m.s : null;
-    const sites = ms ? (ms.length === 1 ? ms : n && ms.includes(n) ? [n] : ms) : (n ? [n] : ['Unassigned']);
+    const sites = bs ? [bs] : (ms ? (ms.length === 1 ? ms : n && ms.includes(n) ? [n] : ms) : (n ? [n] : ['Unassigned']));
     return {
       r, i, v: r.f[2], cat: r.cat || 'Uncategorized', sites,
       site: sites.length > 1 ? 'Multiple sites' : sites[0],
+      bookingSite: bs || String(val(r, 16) || '').trim(),
       types: m && m.d.Type ? m.d.Type.split(' / ') : [],
       amt: +val(r, 5) || 0, od: odOf(r), cp: +val(r, 7) || 0, due: val(r, 8)
     };
@@ -311,9 +313,10 @@ parseOut = function (wb) {
     const H = R[h].map(x => String(x).toLowerCase().replace(/\s+/g, ' ').trim());
     const ix = COLS.map((c, idx) => {
       if (idx === 4) return H.findIndex(x => x.includes('invoice no') || x.includes('invoice number'));
+      if (idx === 16) return H.findIndex(x => x.includes('booking site') || x.includes('invoice site') || x === 'site');
       return H.findIndex(x => x.includes(c[2]));
     });
-    const skipIdxs = new Set([ix[2], ix[4]].filter(x => x >= 0)); // Skip Vendor Name & Invoice No when scanning for loaded text
+    const skipIdxs = new Set([ix[2], ix[4], ix[16]].filter(x => x >= 0)); // Skip Vendor Name, Invoice No & Booking Site when scanning for loaded text
     let cat = '';
     for (let i = h + 1; i < R.length; i++) {
       const r = R[i];
@@ -347,7 +350,7 @@ parseOut = function (wb) {
 };
 
 function computeRowsHash(rows) {
-  const str = rows.map(r => r.k + '|' + (r.f[5] || 0) + '|' + (r.f[15] || '') + '|' + (r._autoLd ? r._autoLd.note : '')).sort().join('\n');
+  const str = rows.map(r => r.k + '|' + (r.f[5] || 0) + '|' + (r.f[15] || '') + '|' + (r.f[16] || '') + '|' + (r._autoLd ? r._autoLd.note : '')).sort().join('\n');
   let h = 5381;
   for (let i = 0; i < str.length; i++) h = ((h << 5) + h) ^ str.charCodeAt(i);
   return (h >>> 0).toString(36) + '_' + rows.length;
@@ -557,6 +560,7 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
     if (o) {
       n.ed = Object.assign({}, o.ed || {});
       delete n.ed[2]; // Always keep fresh Vendor Name from sheet
+      if (n.f[16]) delete n.ed[16]; // Always keep fresh Booking Site from sheet when present
       if (o.gst != null) n.gst = o.gst;
       if (o.tdsRate != null) n.tdsRate = o.tdsRate;
       if (o.tdsAmt != null) n.tdsAmt = o.tdsAmt;

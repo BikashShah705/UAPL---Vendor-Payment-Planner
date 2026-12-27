@@ -87,7 +87,7 @@ function renderVendorTabBody(vName,tab){
 
 function expVendor360(vName){
   const R=enr().filter(e=>nk(e.v)===nk(vName)),P=S.paid.filter(p=>nk(p.r.f[2])===nk(vName)),safeName=vName.replace(/\W+/g,'_').slice(0,28);
-  wbk([['Open Invoices',[COLS.map(c=>c[0]),...R.map(e=>COLS.map((c,j)=>xv(c,val(e.r,j)))),COLS.map((c,j)=>j===2?'Total':j===5?Math.round(sum(R)*100)/100:'')]],['Completed Payments',[['Paid On','Status','Paid Amount',...COLS.map(c=>c[0])],...P.map(p=>[fd(p.at),KL[p.kind]||p.kind,p.paid,...COLS.map((c,j)=>xv(c,val(p.r,j)))])]]],`Vendor_Statement_${safeName}_${TODAY}.xlsx`);
+  wbk([['Open Invoices',[COL_ORDER.map(j=>COLS[j][0]),...R.map(e=>COL_ORDER.map(j=>xv(COLS[j],val(e.r,j)))),COL_ORDER.map(j=>j===2?'Total':j===5?Math.round(sum(R)*100)/100:'')]],['Completed Payments',[['Paid On','Status','Paid Amount',...COL_ORDER.map(j=>COLS[j][0])],...P.map(p=>[fd(p.at),KL[p.kind]||p.kind,p.paid,...COL_ORDER.map(j=>xv(COLS[j],val(p.r,j)))])]]],`Vendor_Statement_${safeName}_${TODAY}.xlsx`);
 }
 
 /* 2. KPI & SITE POP-UPS */
@@ -198,7 +198,7 @@ function expSim(){
   const{picked}=getSimBatch();if(!picked.length){toast('No invoices in simulated batch');return}
   const vm=new Map();picked.forEach(e=>{let o=vm.get(e.v);if(!o){o={v:e.v,s:new Set,n:0,amt:0};vm.set(e.v,o)}e.sites.forEach(s=>o.s.add(s));o.n++;o.amt+=e.amt});
   const V=[...vm.values()].sort((a,b)=>b.amt-a.amt);
-  wbk([['Budgeted Payment Plan',[COLS.map(c=>c[0]),...picked.map(e=>COLS.map((c,j)=>xv(c,val(e.r,j)))),COLS.map((c,j)=>j===2?'Total':j===5?Math.round(sum(picked)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Budget_Payment_Run_${Math.round(BUD.amt/1e5)}L_${TODAY}.xlsx`);
+  wbk([['Budgeted Payment Plan',[COL_ORDER.map(j=>COLS[j][0]),...picked.map(e=>COL_ORDER.map(j=>xv(COLS[j],val(e.r,j)))),COL_ORDER.map(j=>j===2?'Total':j===5?Math.round(sum(picked)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Budget_Payment_Run_${Math.round(BUD.amt/1e5)}L_${TODAY}.xlsx`);
 }
 
 /* 5. PAYMENT PLAN */
@@ -219,7 +219,7 @@ function pass(e,full){
   if(!{due:e=>e.od>=0,d7:e=>e.od<0&&e.od>=-7,d15:e=>e.od<0&&e.od>=-15,nd:e=>e.od<0,all:()=>true}[F.st](e))return false;
   if(F.chip==='c90'&&!(e.od>90))return false;if(F.chip==='c60'&&!(e.od>60&&e.od<=90))return false;
   if(F.chip==='c30'&&!(e.od>30&&e.od<=60))return false;if(F.chip==='hv'&&!(e.amt>=100000))return false;
-  const q=F.q.toLowerCase();return!q||(e.v+' '+val(e.r,3)+' '+val(e.r,4)+' '+val(e.r,15)+' '+e.sites.join(' ')).toLowerCase().includes(q);
+  const q=F.q.toLowerCase();return!q||(e.v+' '+val(e.r,3)+' '+(val(e.r,16)||'')+' '+val(e.r,4)+' '+val(e.r,15)+' '+e.sites.join(' ')).toLowerCase().includes(q);
 }
 function setChip(c){F.chip=F.chip===c?'':c;if(F.chip&&F.chip!=='hv'&&F.st!=='due'&&F.st!=='all'){F.st='due';const s=$('#stSel');if(s)s.value='due';}SEL.clear();rPlan();}
 function vFill(){const vs=[...new Set(enr().filter(e=>pass(e)).map(e=>e.v))].sort((a,b)=>a.localeCompare(b));[...F.vendor].forEach(v=>{if(!vs.includes(v))F.vendor.delete(v)});msFill('vendor',vs);}
@@ -232,7 +232,7 @@ function rPlan(){
 }
 
 const fmt=(c,v,j)=>v===''||v==null?'':c==='d'?fd(v):c==='n'?(j===5?Number(v).toLocaleString('en-IN'):v):esc(v);
-const tds=e=>COLS.map((c,j)=>j===2?`<td><a class="v-link" data-v="${esc(val(e.r,2))}" onclick="openVendor360(this.dataset.v)">${esc(val(e.r,2))}</a></td>`:`<td class="${c[1]==='n'?'num':''}${j===10&&e.od>=0?' od':''}">${j===10&&e.od>=0?`<span class="pill bad">${fmt(c[1],val(e.r,j),j)} d</span>`:fmt(c[1],val(e.r,j),j)}</td>`).join('');
+const tds=e=>COL_ORDER.map(j=>{const c=COLS[j],v=val(e.r,j);if(j===2)return`<td><a class="v-link" data-v="${esc(v)}" onclick="openVendor360(this.dataset.v)">${esc(v)}</a></td>`;if(j===16){const bs=parseBookingSite(v);return`<td>${v?`<span class="pill site" title="${esc(bs||v)}">${esc(v)}</span>`:''}</td>`;}return`<td class="${c[1]==='n'?'num':''}${j===10&&e.od>=0?' od':''}">${j===10&&e.od>=0?`<span class="pill bad">${fmt(c[1],v,j)} d</span>`:fmt(c[1],v,j)}</td>`;}).join('');
 
 function flt(){
   const L=enr().filter(e=>pass(e,true)).sort((a,b)=>a.v.localeCompare(b.v)||val(a.r,8).localeCompare(val(b.r,8))),vm=new Map();
@@ -288,7 +288,7 @@ function pRes(){
   <div class="kpis">${k('Filtered Payable',inr(totL),L.length+' matching invoices','bad',IC.alert)}${k('Critical (>90d) in View',inr(critL),pct(critL,totL)+' of filtered view','amb',IC.flame)}${k('Vendors Selected',V.length,F.site.size?[...F.site].join(', '):'All Sites','',IC.wallet)}</div>
   <div class="grid" style="margin-bottom:16px"><div class="card"><h3>${IC.pie} Filtered Ageing Split</h3><div class="cv-sm"><canvas id="plPie"></canvas></div></div><div class="card"><h3>${IC.user} Top Vendors in Filter <span class="note" style="font-family:var(--sans);font-weight:400">(Click bar for 360° Pop-up)</span></h3><div class="cv-sm"><canvas id="plBar"></canvas></div></div></div>
   <div class="card"><h3>${IC.user} Vendor-wise Summary <span class="note" style="font-family:var(--sans);font-weight:400">(Click any row for Vendor 360° Pop-up, or Filter to isolate table)</span></h3><div class="tw" style="max-height:40vh"><table><thead><tr><th>Vendor Name</th><th>Site(s)</th><th class="num">Invoices</th><th class="num">Max Overdue</th><th class="num">Pending Amount</th><th>Actions</th></tr></thead><tbody>${V.map(x=>`<tr class="k" data-v="${esc(x.v)}" onclick="openVendor360(this.dataset.v)"><td><b>${esc(x.v)}</b></td><td>${[...x.s].map(s=>`<span class="pill site">${esc(s)}</span>`).join(' ')}</td><td class="num">${x.n}</td><td class="num">${x.maxOd>=0?`<span class="pill ${x.maxOd>90?'bad':'amb'}">${x.maxOd} d</span>`:'<span class="pill ok">Not due</span>'}</td><td class="num"><b>${inr(x.amt)}</b></td><td onclick="event.stopPropagation()"><div class="act"><button class="btn xs inf" data-v="${esc(x.v)}" onclick="openVendor360(this.dataset.v)">${IC.eye} 360°</button><button class="btn xs" data-v="${esc(x.v)}" onclick="F.vendor=new Set([this.dataset.v]);msFill('vendor',[...F.vendor]);SEL.clear();pRes()">Filter</button></div></td></tr>`).join('')}<tr class="tot"><td colspan="2">Total</td><td class="num">${L.length}</td><td></td><td class="num">${inr(totL)}</td><td></td></tr></tbody></table></div></div>
-  <div class="card"><h3>Invoice Details (${L.length}) <span class="note" style="font-family:var(--sans);font-weight:400">(Click any vendor name for 360° Pop-up · Check boxes for bulk actions)</span></h3><div class="tw" style="max-height:66vh"><table><thead><tr><th style="width:32px"><input id="chkAll" type="checkbox" class="row-chk" onchange="togSelAll(this.checked)"></th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${L.map(e=>`<tr><td><input type="checkbox" class="row-chk" ${SEL.has(e.i)?'checked':''} onchange="togSel(${e.i},this.checked)"></td>${tds(e)}<td><div class="act"><button class="btn xs" onclick="edR(${e.i})" title="Edit">${IC.edit}</button><button class="btn xs ok" onclick="payR(${e.i})" title="Mark Paid">${IC.check} Paid</button><button class="btn xs bad" onclick="delR(${e.i})" title="Delete">${IC.trash}</button></div></td></tr>`).join('')}<tr class="tot"><td></td><td></td><td></td><td>Total</td><td></td><td></td><td class="num">${Math.round(totL).toLocaleString('en-IN')}</td><td colspan="11"></td></tr></tbody></table></div><div id="bulkSlot"></div></div>`;
+  <div class="card"><h3>Invoice Details (${L.length}) <span class="note" style="font-family:var(--sans);font-weight:400">(Click any vendor name for 360° Pop-up · Check boxes for bulk actions)</span></h3><div class="tw" style="max-height:66vh"><table><thead><tr><th style="width:32px"><input id="chkAll" type="checkbox" class="row-chk" onchange="togSelAll(this.checked)"></th>${COL_ORDER.map(j=>`<th>${hd(COLS[j])}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${L.map(e=>`<tr><td><input type="checkbox" class="row-chk" ${SEL.has(e.i)?'checked':''} onchange="togSel(${e.i},this.checked)"></td>${tds(e)}<td><div class="act"><button class="btn xs" onclick="edR(${e.i})" title="Edit">${IC.edit}</button><button class="btn xs ok" onclick="payR(${e.i})" title="Mark Paid">${IC.check} Paid</button><button class="btn xs bad" onclick="delR(${e.i})" title="Delete">${IC.trash}</button></div></td></tr>`).join('')}<tr class="tot"><td></td><td></td><td></td><td>Total</td><td></td><td></td><td></td><td class="num">${Math.round(totL).toLocaleString('en-IN')}</td><td colspan="11"></td></tr></tbody></table></div><div id="bulkSlot"></div></div>`;
   renderBulkBar();if(typeof applyRBAC==='function')applyRBAC();
   if(!window.Chart)return;initChartDefaults();
   const base={responsive:true,maintainAspectRatio:false},B=[['Not due',e=>e.od<0],['0–30d',e=>e.od>=0&&e.od<=30],['31–60d',e=>e.od>30&&e.od<=60],['61–90d',e=>e.od>60&&e.od<=90],['>90d',e=>e.od>90]];
@@ -302,7 +302,7 @@ function expPlan(onlySel=false){
   let{L,V}=flt();
   if(onlySel){L=L.filter(e=>SEL.has(e.i));const vm=new Map();L.forEach(e=>{let o=vm.get(e.v);if(!o){o={v:e.v,s:new Set,n:0,amt:0};vm.set(e.v,o)}e.sites.forEach(s=>o.s.add(s));o.n++;o.amt+=e.amt});V=[...vm.values()].sort((a,b)=>b.amt-a.amt);}
   if(!L.length){toast('Nothing to download');return}
-  wbk([['Payment Plan',[COLS.map(c=>c[0]),...L.map(e=>COLS.map((c,j)=>xv(c,val(e.r,j)))),COLS.map((c,j)=>j===2?'Total':j===5?Math.round(sum(L)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Payment_Plan_${onlySel?'Selected_':''}${F.site.size?[...F.site].join('_').replace(/\W+/g,'_'):'All'}_${TODAY}.xlsx`);
+  wbk([['Payment Plan',[COL_ORDER.map(j=>COLS[j][0]),...L.map(e=>COL_ORDER.map(j=>xv(COLS[j],val(e.r,j)))),COL_ORDER.map(j=>j===2?'Total':j===5?Math.round(sum(L)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Payment_Plan_${onlySel?'Selected_':''}${F.site.size?[...F.site].join('_').replace(/\W+/g,'_'):'All'}_${TODAY}.xlsx`);
 }
 
 function edR(i){
@@ -313,7 +313,7 @@ function edR(i){
   const tdsA=r.tdsAmt!=null?r.tdsAmt:(tdsR?Math.round(gross*(+tdsR/100)):'');
   const net=netPayableOf(r);
   modal(`<h3>${IC.edit} Edit Invoice</h3>
-    <div class="fg">${COLS.map((c,j)=>`<label>${hd(c)}<input id="ef${j}" type="${c[1]==='d'?'date':c[1]==='n'?'number':'text'}" step="any" value="${esc(val(r,j))}"></label>`).join('')}</div>
+    <div class="fg">${COL_ORDER.map(j=>{const c=COLS[j];return`<label>${hd(c)}<input id="ef${j}" type="${c[1]==='d'?'date':c[1]==='n'?'number':'text'}" step="any" value="${esc(val(r,j)||'')}"></label>`;}).join('')}</div>
     <div class="card" style="padding:10px 12px;background:var(--card-alt);margin-bottom:14px">
       <div style="font-weight:700;font-size:12.5px;margin-bottom:8px">Optional Tax Fields (GST / TDS) — Leave blank if not needed</div>
       <div class="fg" style="margin:0">
@@ -414,7 +414,7 @@ function pTab(){
       <td><div class="act"><button class="btn xs" onclick="editPaidModal(${x.i})" title="Edit Payment Complete Entry">${IC.edit} Edit</button><button class="btn xs inf" onclick="undoP(${x.i})" title="Move back to Outstanding">${IC.undo} Move back to Outstanding</button><button class="btn xs bad" onclick="delP(${x.i})" title="Delete">${IC.trash}</button></div></td>
     </tr>`;
   });
-  $('#pt').innerHTML=revHtml+(L.length?`<div class="tw" style="max-height:68vh"><table><thead><tr><th style="width:32px"><input id="paidChkAll" type="checkbox" class="row-chk" onchange="togPaidSelAll(this.checked)"></th><th>Paid On</th><th>Status</th><th>UTR</th><th class="num">Paid Amt</th>${COLS.map(c=>`<th>${hd(c)}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${h}</tbody></table></div><div id="paidBulkSlot"></div>`:'<p class="note" style="text-align:center;padding:16px">No matching records.</p>');
+  $('#pt').innerHTML=revHtml+(L.length?`<div class="tw" style="max-height:68vh"><table><thead><tr><th style="width:32px"><input id="paidChkAll" type="checkbox" class="row-chk" onchange="togPaidSelAll(this.checked)"></th><th>Paid On</th><th>Status</th><th>UTR</th><th class="num">Paid Amt</th>${COL_ORDER.map(j=>`<th>${hd(COLS[j])}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${h}</tbody></table></div><div id="paidBulkSlot"></div>`:'<p class="note" style="text-align:center;padding:16px">No matching records.</p>');
   renderPaidBulkBar();
   if(typeof applyRBAC==='function')applyRBAC();
 }
@@ -539,17 +539,17 @@ async function delP(i,reopenPop=false){const p=S.paid[i];if(!p)return;const vNam
 function expPaid(){
   const L=pList();
   if(!L.length){toast('No payment records to export');return;}
-  const hdr=['Paid On','Status','UTR','Paid Amount','Site',...COLS.map(c=>hd(c))];
+  const hdr=['Paid On','Status','UTR','Paid Amount','Site',...COL_ORDER.map(j=>hd(COLS[j]))];
   const rows=[hdr];
   const overdueRows=[];
   L.forEach((x,idx)=>{
     if(x.e.od>0)overdueRows.push(idx+1);
     const utrTxt=x.p.utr||(x.p.utrs&&x.p.utrs.length?x.p.utrs.map(u=>u.utr).join(', '):'');
-    rows.push([fd(x.p.at),KL[x.p.kind]||x.p.kind,utrTxt,Math.round(x.p.paid),x.e.site,...COLS.map((c,j)=>xv(c,val(x.p.r,j)))]);
+    rows.push([fd(x.p.at),KL[x.p.kind]||x.p.kind,utrTxt,Math.round(x.p.paid),x.e.site,...COL_ORDER.map(j=>xv(COLS[j],val(x.p.r,j)))]);
   });
   wbkStyled([['Payment Complete',rows,{
-    amtCols:[3,10],
-    dateCols:[0,5,6,11,13],
+    amtCols:[3,11],
+    dateCols:[0,5,6,12,14],
     siteCol:4,
     overdueRows
   }]],`Payment_Complete_${TODAY}.xlsx`);

@@ -58,8 +58,10 @@ const COLS=[
   ['Narration','t','narration'],['Invoice No.','t','invoice no'],['Pending Amount (Credit Balance)','n','pending amount'],
   ['Invoice Dated','d','invoice dated'],['Credit Period','n','credit period'],['Due Date of Payment','d','due date'],
   ['Invoice Outstanding for','n','outstanding for'],['Overdue by days','n','overdue'],['<30','n','<30'],
-  ['30-60','n','30-60'],['60-91','n','60-91'],['>91','n','>91'],['Remark','t','remark']
+  ['30-60','n','30-60'],['60-91','n','60-91'],['>91','n','>91'],['Remark','t','remark'],
+  ['Invoice Booking Site','t','booking site']
 ];
+const COL_ORDER=[0,1,2,3,16,4,5,6,7,8,9,10,11,12,13,14,15];
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nk=s=>String(s).toLowerCase().replace(/\s+/g,' ').trim(),hd=c=>c[0].replace(/\s*\n\s*/g,' ');
@@ -297,16 +299,24 @@ document.addEventListener('click',e=>{
   const vd=$('#vLookupDrop');if(vd&&!e.target.closest('.v-lookup-box'))vd.classList.remove('on');
 });
 
-const SITES=[['Haryana',/har[a]?yana|gurgaon|gurugram/i],['West Bengal',/west ?bengal|kolkata/i],['Bengaluru',/\bblr\b|bangalore|bengaluru/i],['Pune',/pune/i],['Mumbai',/mumbai/i]];
-const nsite=t=>{for(const[n,r]of SITES)if(r.test(t))return n;return ''};
+const SITES=[['Haryana',/har[a]?yana|gurgaon|gurugram|\bhr\b|\bggn\b/i],['West Bengal',/west ?bengal|kolkata|\bwb\b|\bkol\b/i],['Bengaluru',/\bblr\b|\bka\b|bangalore|bengaluru|karnataka/i],['Pune',/pune|\bpun\b|\bpnq\b/i],['Mumbai',/mumbai|\bmum\b|\bbom\b/i]];
+const nsite=t=>{for(const[n,r]of SITES)if(r.test(String(t||'')))return n;return ''};
 const canonS=x=>String(x).trim().replace(/^UAPL\s*-\s*/i,'').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+function parseBookingSite(raw){
+  const s=String(raw||'').trim();
+  if(!s||s==='-'||s==='--')return '';
+  const hit=nsite(s);
+  if(hit)return hit;
+  if(/^hyd$/i.test(s))return 'Hyderabad';
+  return canonS(s);
+}
 const sortSite=(a,b)=>(+(a==='Unassigned'||a==='Multiple sites')-+(b==='Unassigned'||b==='Multiple sites'))||a.localeCompare(b);
 
 let MM=new Map();
 function enr1(r,i){
-  const m=MM.get(nk(r.f[2])),n=nsite(val(r,3)),ms=m&&m.s.length?m.s:null;
-  const sites=ms?(ms.length===1?ms:n&&ms.includes(n)?[n]:ms):(n?[n]:['Unassigned']);
-  return{r,i,v:r.f[2],cat:r.cat||'Uncategorized',sites,site:sites.length>1?'Multiple sites':sites[0],types:m&&m.d.Type?m.d.Type.split(' / '):[],amt:+val(r,5)||0,od:odOf(r),cp:+val(r,7)||0,due:val(r,8)}
+  const m=MM.get(nk(r.f[2])),bs=parseBookingSite(val(r,16)),n=nsite(val(r,3)),ms=m&&m.s.length?m.s:null;
+  const sites=bs?[bs]:(ms?(ms.length===1?ms:n&&ms.includes(n)?[n]:ms):(n?[n]:['Unassigned']));
+  return{r,i,v:r.f[2],cat:r.cat||'Uncategorized',sites,site:sites.length>1?'Multiple sites':sites[0],bookingSite:bs||String(val(r,16)||'').trim(),types:m&&m.d.Type?m.d.Type.split(' / '):[],amt:+val(r,5)||0,od:odOf(r),cp:+val(r,7)||0,due:val(r,8)}
 }
 function enr(){MM=new Map(S.master.map(m=>[nk(m.v),m]));return S.inv.map((r,i)=>enr1(r,i))}
 async function readWB(f){return XLSX.read(await f.arrayBuffer(),{type:'array'})}
@@ -318,7 +328,7 @@ function parseOut(wb){
     let h=-1;
     for(let i=0;i<Math.min(R.length,40);i++){const j=R[i].map(x=>String(x).toLowerCase()).join('|');if(j.includes('vendor name')&&j.includes('invoice no')){h=i;break}}
     if(h<0)continue;
-    const H=R[h].map(x=>String(x).toLowerCase().replace(/\s+/g,' ')),ix=COLS.map(c=>H.findIndex(x=>x.includes(c[2])));
+    const H=R[h].map(x=>String(x).toLowerCase().replace(/\s+/g,' ').trim()),ix=COLS.map((c,idx)=>idx===16?H.findIndex(x=>x.includes('booking site')||x.includes('invoice site')||x==='site'):H.findIndex(x=>x.includes(c[2])));
     let cat='';
     for(let i=h+1;i<R.length;i++){
       const r=R[i],f=COLS.map((c,j)=>{const v=ix[j]<0?'':r[ix[j]];if(c[1]==='d')return pd(v);if(c[1]==='n'){const x=parseFloat(String(v).replace(/,/g,''));return v===''||isNaN(x)?'':x}return String(v).trim()});

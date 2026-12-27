@@ -89,5 +89,5 @@ expPlan=function(onlySel=false){
   let{L}=flt();L=L.filter(e=>visIdx.has(e.i));if(!L.length){toast('Nothing to download');return;}
   const vm=new Map();L.forEach(e=>{let o=vm.get(e.v);if(!o){o={v:e.v,s:new Set,n:0,amt:0};vm.set(e.v,o);}e.sites.forEach(s=>o.s.add(s));o.n++;o.amt+=e.amt;});
   const V=[...vm.values()].sort((a,b)=>b.amt-a.amt);
-  wbk([['Payment Plan',[COLS.map(c=>c[0]),...L.map(e=>COLS.map((c,j)=>xv(c,val(e.r,j)))),COLS.map((c,j)=>j===2?'Total':j===5?Math.round(sum(L)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Payment_Plan_Filtered_${TODAY}.xlsx`);
+  wbk([['Payment Plan',[COL_ORDER.map(j=>COLS[j][0]),...L.map(e=>COL_ORDER.map(j=>xv(COLS[j],val(e.r,j)))),COL_ORDER.map(j=>j===2?'Total':j===5?Math.round(sum(L)*100)/100:'')]],['Vendor Summary',[['Vendor','Site','Invoices','Amount'],...V.map(x=>[x.v,[...x.s].join(', '),x.n,Math.round(x.amt)])]]],`Payment_Plan_Filtered_${TODAY}.xlsx`);
 };

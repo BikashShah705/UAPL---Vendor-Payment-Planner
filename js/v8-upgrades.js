@@ -545,7 +545,7 @@ function openSitePdfSummary() {
 
 function openExportTemplateModal() {
   const email = (CUR_USER && CUR_USER.email) ? CUR_USER.email.toLowerCase() : 'default';
-  const saved = (S.templates && S.templates[email]) || COLS.map((_, i) => i);
+  const saved = (S.templates && S.templates[email]) || COL_ORDER.slice();
   const savedSet = new Set(saved);
   modal(`
     <div class="pop-head">
@@ -553,7 +553,7 @@ function openExportTemplateModal() {
       <button class="btn sm ghost" onclick="closeModal()">${IC.close}</button>
     </div>
     <div class="fg" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
-      ${COLS.map((c, i) => `<label class="chk"><input type="checkbox" class="tpl-col" value="${i}" ${savedSet.has(i) ? 'checked' : ''}> ${esc(hd(c))}</label>`).join('')}
+      ${COL_ORDER.map(i => `<label class="chk"><input type="checkbox" class="tpl-col" value="${i}" ${savedSet.has(i) ? 'checked' : ''}> ${esc(hd(COLS[i]))}</label>`).join('')}
       <label class="chk"><input type="checkbox" class="tpl-col" value="net" ${savedSet.has('net') ? 'checked' : ''}> Net Payable (After TDS)</label>
     </div>
     <div class="row" style="justify-content:flex-end;margin:12px 0 0">
@@ -746,7 +746,7 @@ pRes = function () {
       const chk = tr.querySelector('.row-chk'); if (!chk) return;
       const m = chk.getAttribute('onchange')?.match(/togSel\((\d+)/); if (!m) return;
       const r = S.inv[+m[1]]; if (!r) return;
-      const amtCell = tr.children[6];
+      const amtCell = tr.children[7];
       if (amtCell && !amtCell.querySelector('.v8-sub')) {
         let extra = '';
         if (r.tdsAmt > 0) extra += `<div class="v8-sub note" style="font-size:10.5px">Net: ${inr(netPayableOf(r))} (TDS ${inr(r.tdsAmt)})</div>`;
