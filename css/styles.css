@@ -352,3 +352,23 @@ tr.stmt-diff-row td{background:var(--bad-bg)!important}
   .ptabs button{padding:6px 10px;font-size:11.5px}
   .kpis{grid-template-columns:1fr}
 }
+
+
+/* === V10: SAFE BULK REVIEW WORKBENCH, DRAWER & MOBILE CARD VIEW === */
+.v10-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:8px}
+.v10-filters select,.v10-filters input{padding:5px 8px;font-size:12px}
+.v10-sel-row td{background:var(--pri2)!important}
+.v10-chg-row td{background:var(--amb-bg)!important}
+.v10-sticky-foot{position:sticky;bottom:0;background:var(--forest);color:#fff;border:1px solid var(--gold);border-radius:12px;padding:10px 14px;z-index:5;box-shadow:var(--sh-lg)}
+.v10-sticky-foot .note{color:var(--gold-soft)}
+.v10-foot-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.v10-suboverlay{position:fixed;inset:0;background:rgba(7,25,16,.62);z-index:200;display:grid;place-items:center;padding:14px}
+.v10-subcard{background:var(--card);color:var(--ink);border:1px solid var(--line-strong);border-radius:14px;padding:18px;width:min(460px,94vw);box-shadow:var(--sh-lg)}
+.v10-drawer-bg{position:fixed;inset:0;background:rgba(7,25,16,.55);z-index:210;display:flex;justify-content:flex-end}
+.v10-drawer{background:var(--card);color:var(--ink);width:min(540px,94vw);height:100%;overflow:auto;padding:18px;box-shadow:var(--sh-lg);border-left:2px solid var(--gold)}
+@media(max-width:640px){
+  .v10-cards-tbl thead{display:none}
+  .v10-cards-tbl tbody tr:not(.grp){display:block;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;padding:8px;background:var(--card)}
+  .v10-cards-tbl tbody tr:not(.grp) td{display:flex;justify-content:space-between;align-items:center;border:none;padding:3px 2px;font-size:12px;text-align:right}
+  .v10-cards-tbl tbody tr:not(.grp) td::before{content:attr(data-lbl);font-weight:700;color:var(--mut);text-align:left;margin-right:8px}
+}

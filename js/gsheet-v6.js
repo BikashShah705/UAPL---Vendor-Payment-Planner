@@ -313,7 +313,7 @@ parseOut = function (wb) {
     const H = R[h].map(x => String(x).toLowerCase().replace(/\s+/g, ' ').trim());
     const ix = COLS.map((c, idx) => {
       if (idx === 4) return H.findIndex(x => x.includes('invoice no') || x.includes('invoice number'));
-      if (idx === 16) return H.findIndex(x => x.includes('booking site') || x.includes('invoice site') || x === 'site');
+      if (idx === 16) return H.findIndex(x => x.includes('booking site') || x.includes('invoice booking') || x.includes('invoice site') || x === 'site');
       return H.findIndex(x => x.includes(c[2]));
     });
     const skipIdxs = new Set([ix[2], ix[4], ix[16]].filter(x => x >= 0)); // Skip Vendor Name, Invoice No & Booking Site when scanning for loaded text
@@ -322,6 +322,7 @@ parseOut = function (wb) {
       const r = R[i];
       const f = COLS.map((c, j) => {
         const v = ix[j] < 0 ? '' : r[ix[j]];
+        if (j === 4) return invNoAsText(v);
         if (c[1] === 'd') return pd(v);
         if (c[1] === 'n') { const x = parseFloat(String(v).replace(/,/g, '')); return v === '' || isNaN(x) ? '' : x; }
         return String(v).trim();
@@ -542,8 +543,11 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
       add.push({ r: o, at: TODAY, kind: 'Full', paid: +val(o, 5) || 0, reason: 'missing' });
     } else {
       const d = (+val(o, 5) || 0) - (+n.f[5] || 0);
+      const oldDue = pd(val(o, 8)), newDue = pd(n.f[8]);
       if (d > 1) {
-        add.push({ r: o, at: TODAY, kind: 'Part', paid: d, reason: 'amount reduced' });
+        add.push({ r: o, newR: n, at: TODAY, kind: 'Part', paid: d, reason: 'amount reduced' });
+      } else if (oldDue && newDue && oldDue !== newDue) {
+        add.push({ r: o, newR: n, at: TODAY, kind: 'DateChanged', paid: +val(o, 5) || 0, reason: 'date-changed' });
       }
     }
   });
@@ -601,28 +605,70 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
         }
       });
     } else {
-      const decisions = await openDiffPreviewModal(add, old.size, rows.length, sourceName, unmappedVendors);
-      if (decisions === null) {
-        toast('Upload cancelled — nothing changed');
-        return false;
-      }
-      add.forEach((item, idx) => {
-        const dec = decisions.get(idx) || 'keep';
-        if (dec === 'paid') {
-          const entry = makePaidEntry(item.r, item.kind, item.paid, TODAY, '');
-          S.paid.unshift(entry);
-          addAudit('Marked Paid (Upload Diff)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding (' + inr(entry.origAmt) + ')', 'Payment Complete (' + inr(entry.paid) + ')');
-          movedPaidCnt++;
-        } else if (dec === 'drop') {
-          addAudit('Removed Stale Row (Upload Diff)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding (' + inr(item.paid) + ')', 'Removed');
-          droppedCnt++;
-        } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
-          // User chose "Keep Outstanding"
-          finalRows.push(item.r);
-          finalKeys.add(item.r.k);
-          keptOutCnt++;
+      if (typeof openBulkReviewWorkbench === 'function') {
+        const wbRes = await openBulkReviewWorkbench({
+          addList: add,
+          oldRows: S.inv,
+          newRows: rows,
+          sourceName,
+          unmappedVendors,
+          renamedOldToNew
+        });
+        if (!wbRes) {
+          toast('Upload cancelled — nothing changed');
+          return false;
         }
-      });
+        // Apply decisions returned from v10 Bulk Review Workbench
+        const paidRowsThisBatch = [];
+        add.forEach((item, idx) => {
+          const decObj = wbRes.decisions.get(idx) || { action: 'keep', utr: '', payDate: TODAY, verified: false };
+          if (decObj.action === 'paid' && decObj.verified && decObj.utr && decObj.payDate) {
+            const entry = makePaidEntry(item.r, item.kind, item.paid, decObj.payDate, decObj.utr);
+            entry.vStatus = 'Verified';
+            if (decObj.utr) entry.utrs = [{ utr: decObj.utr, dt: decObj.payDate, amt: item.paid, mode: 'BANK' }];
+            S.paid.unshift(entry);
+            paidRowsThisBatch.push(entry);
+            addAudit('Marked Paid (Bulk Review)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding (' + inr(entry.origAmt) + ')', `Payment Complete (${inr(entry.paid)}) · Ref: ${decObj.utr} · Date: ${decObj.payDate}`);
+            movedPaidCnt++;
+          } else if (decObj.action === 'drop') {
+            addAudit('Removed Stale Row (Bulk Review)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding (' + inr(item.paid) + ')', 'Removed');
+            droppedCnt++;
+          } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
+            item.r.vStatus = 'Needs Verification';
+            item.r.updatedBy = (CUR_USER && CUR_USER.email) || 'system';
+            item.r.updatedAt = new Date().toISOString();
+            finalRows.push(item.r);
+            finalKeys.add(item.r.k);
+            keptOutCnt++;
+          }
+        });
+        if (wbRes.recordBulkHistory && paidRowsThisBatch.length) {
+          wbRes.recordBulkHistory(paidRowsThisBatch);
+        }
+      } else {
+        const decisions = await openDiffPreviewModal(add, old.size, rows.length, sourceName, unmappedVendors);
+        if (decisions === null) {
+          toast('Upload cancelled — nothing changed');
+          return false;
+        }
+        add.forEach((item, idx) => {
+          const dec = decisions.get(idx) || 'keep';
+          if (dec === 'paid') {
+            const entry = makePaidEntry(item.r, item.kind, item.paid, TODAY, '');
+            S.paid.unshift(entry);
+            addAudit('Marked Paid (Upload Diff)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding (' + inr(entry.origAmt) + ')', 'Payment Complete (' + inr(entry.paid) + ')');
+            movedPaidCnt++;
+          } else if (dec === 'drop') {
+            addAudit('Removed Stale Row (Upload Diff)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding (' + inr(item.paid) + ')', 'Removed');
+            droppedCnt++;
+          } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
+            item.r.vStatus = 'Needs Verification';
+            finalRows.push(item.r);
+            finalKeys.add(item.r.k);
+            keptOutCnt++;
+          }
+        });
+      }
     }
   } else if (!isAuto && unmappedVendors.length) {
     toast(`${unmappedVendors.length} vendor(s) not found in Vendor Master — check Quality tab`);
@@ -900,6 +946,46 @@ function updateGSheetUI(state = 'idle', tip = '') {
 async function acceptPendingPaidDiff() {
   if (!PENDING_PAID_DIFF || !PENDING_PAID_DIFF.items || !PENDING_PAID_DIFF.items.length) return;
   const { items, oldCount, newCount, sourceName } = PENDING_PAID_DIFF;
+  if (typeof openBulkReviewWorkbench === 'function') {
+    const wbRes = await openBulkReviewWorkbench({
+      addList: items,
+      oldRows: S.inv,
+      newRows: S.inv,
+      sourceName: sourceName || 'Google Sheet Sync',
+      unmappedVendors: [],
+      renamedOldToNew: new Map()
+    });
+    if (!wbRes) return;
+    let moved = 0, dropped = 0;
+    const paidBatch = [];
+    items.forEach((item, idx) => {
+      const decObj = wbRes.decisions.get(idx) || { action: 'keep', utr: '', payDate: TODAY, verified: false };
+      if (decObj.action === 'paid' && decObj.verified && decObj.utr && decObj.payDate) {
+        const entry = makePaidEntry(item.r, item.kind, item.paid, decObj.payDate, decObj.utr);
+        entry.vStatus = 'Verified';
+        S.paid.unshift(entry);
+        paidBatch.push(entry);
+        const invIdx = S.inv.findIndex(r => r.k === item.r.k);
+        if (invIdx >= 0 && item.reason === 'missing') S.inv.splice(invIdx, 1);
+        addAudit('Marked Paid (Sync Bulk Review)', `${entry.vendor} · ${entry.invNo}`, 'Outstanding', `Paid (${inr(entry.paid)}) · Ref: ${decObj.utr}`);
+        moved++;
+      } else if (decObj.action === 'drop') {
+        const invIdx = S.inv.findIndex(r => r.k === item.r.k);
+        if (invIdx >= 0 && item.reason === 'missing') S.inv.splice(invIdx, 1);
+        addAudit('Removed Stale Row (Sync Review)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding', 'Removed');
+        dropped++;
+      } else {
+        const invIdx = S.inv.findIndex(r => r.k === item.r.k);
+        if (invIdx >= 0) S.inv[invIdx].vStatus = 'Needs Verification';
+      }
+    });
+    if (wbRes.recordBulkHistory && paidBatch.length) wbRes.recordBulkHistory(paidBatch);
+    PENDING_PAID_DIFF = null;
+    sv();
+    toast(moved || dropped ? `${moved} moved to Paid${dropped ? ` · ${dropped} removed` : ''}` : 'Kept all invoices in Outstanding (Needs Verification)');
+    render();
+    return;
+  }
   const decisions = await openDiffPreviewModal(items, oldCount, newCount, sourceName || 'Google Sheet Sync');
   if (decisions === null) return;
   let moved = 0, dropped = 0;

@@ -24,6 +24,9 @@ function normalizeState(d){
       o.refNo=r.refNo||String(r.f?.[4]||'').trim();
       if(r.utr)o.utr=r.utr;
       if(Array.isArray(r.adjustments)&&r.adjustments.length)o.adjustments=r.adjustments;
+      if(r.vStatus)o.vStatus=r.vStatus;
+      if(r.updatedBy)o.updatedBy=r.updatedBy;
+      if(r.updatedAt)o.updatedAt=r.updatedAt;
       return o;
     }):[];
     assignStableKeys(S.inv);
@@ -54,6 +57,7 @@ function normalizeState(d){
     S.needsReview=Array.isArray(d.S.needsReview)?d.S.needsReview.slice(0,200):[];
     S.templates=(d.S.templates&&typeof d.S.templates==='object')?d.S.templates:{};
     S.lastBackup=d.S.lastBackup||'';
+    S.bulkHistory=Array.isArray(d.S.bulkHistory)?d.S.bulkHistory.slice(0,25):[];
     const st=d.S.stmt||{};
     S.stmt={
       batches:Array.isArray(st.batches)?st.batches.slice(0,25):[],
@@ -104,19 +108,27 @@ async function cloudPull(manual=false){
   }
 }
 
+function canCloudWrite(){
+  if(!CUR_USER)return false;
+  if(CUR_USER.role==='admin')return true;
+  const p=(SEC&&SEC.perms)||{};
+  return !!(p.staffEdit||p.staffUpload||p.staffDelete||p.checkerApprove||p.statementImport);
+}
+
 async function cloudPush(immediate=false){
-  if(IS_PULLING||!HAS_PULLED||!CUR_USER||CUR_USER.role!=='admin')return;
+  if(IS_PULLING||!HAS_PULLED||!canCloudWrite())return;
   const sid=SESSION_ID;
   clearTimeout(SYNC_TIMER);
   const run=async()=>{
-    if(!isSessionActive(sid)||CUR_USER.role!=='admin')return;
+    if(!isSessionActive(sid)||!canCloudWrite())return;
     const token=await getValidToken(sid);
     if(!token||!isSessionActive(sid))return;
     setCloudUI('sync');
     try{
-      const res=await fetch(`${FIREBASE_DB_URL.replace(/\/+$/,'')}${CLOUD_NODE}?auth=${encodeURIComponent(token)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({S,SEC,updatedAt:new Date().toISOString()}),signal:SESSION_ABORT.signal});
+      const res=await fetch(`${FIREBASE_DB_URL.replace(/\/+$/,'')}${CLOUD_NODE}?auth=${encodeURIComponent(token)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({S,SEC,updatedBy:CUR_USER.email,updatedAt:new Date().toISOString()}),signal:SESSION_ABORT.signal});
       if(!isSessionActive(sid))return;
-      if(res.status===401||res.status===403){ugLogout('Access denied or account revoked.');return;}
+      if(res.status===401){ugLogout('Session expired. Please sign in again.');return;}
+      if(res.status===403){setCloudUI('err','Write blocked by Firebase Rules');toast('Firebase Rules blocked this write — ask Admin to allow your UID or enable staffEdit');return;}
       if(!res.ok)throw new Error('HTTP '+res.status);
       setCloudUI('ok','Saved to cloud: '+new Date().toLocaleTimeString('en-IN'));
     }catch(e){
