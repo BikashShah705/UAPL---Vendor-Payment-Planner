@@ -318,11 +318,15 @@ parseOut = function (wb) {
     });
     const skipIdxs = new Set([ix[2], ix[4], ix[16]].filter(x => x >= 0)); // Skip Vendor Name, Invoice No & Booking Site when scanning for loaded text
     let cat = '';
+    const ws = wb.Sheets[sn];
     for (let i = h + 1; i < R.length; i++) {
       const r = R[i];
       const f = COLS.map((c, j) => {
         const v = ix[j] < 0 ? '' : r[ix[j]];
-        if (j === 4) return invNoAsText(v);
+        if (j === 4) {
+          const cell = (ix[j] >= 0 && ws) ? ws[XLSX.utils.encode_cell({ r: i, c: ix[j] })] : null;
+          return invNoAsText(v, cell);
+        }
         if (c[1] === 'd') return pd(v);
         if (c[1] === 'n') { const x = parseFloat(String(v).replace(/,/g, '')); return v === '' || isNaN(x) ? '' : x; }
         return String(v).trim();
@@ -596,14 +600,20 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
     if (isAuto) {
       // Requirement C: Auto-sync MUST NEVER move invoices to Paid silently
       PENDING_PAID_DIFF = { items: add, oldCount: old.size, newCount: rows.length, sourceName };
-      // Keep missing rows in Outstanding until user explicitly reviews & marks them Paid
-      add.forEach(item => {
-        if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
-          finalRows.push(item.r);
-          finalKeys.add(item.r.k);
-          keptOutCnt++;
-        }
-      });
+      // Store unresolved Missing/Changed rows in Reconciliation Approval queue (Quality tab)
+      // WITHOUT duplicating them into active S.inv so Outstanding totals are never double-counted (Req 9)
+      if (typeof buildReconQueueFromDiff === 'function') {
+        const qAdded = buildReconQueueFromDiff(add, rows, old, sourceName);
+        if (qAdded) keptOutCnt += qAdded;
+      } else {
+        add.forEach(item => {
+          if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
+            finalRows.push(item.r);
+            finalKeys.add(item.r.k);
+            keptOutCnt++;
+          }
+        });
+      }
     } else {
       if (typeof openBulkReviewWorkbench === 'function') {
         const wbRes = await openBulkReviewWorkbench({
@@ -633,13 +643,17 @@ async function ingestOutRows(rows, sourceName, opts = {}) {
           } else if (decObj.action === 'drop') {
             addAudit('Removed Stale Row (Bulk Review)', `${item.r.f[2]} · ${val(item.r, 4)}`, 'Outstanding (' + inr(item.paid) + ')', 'Removed');
             droppedCnt++;
-          } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
-            item.r.vStatus = 'Needs Verification';
-            item.r.updatedBy = (CUR_USER && CUR_USER.email) || 'system';
-            item.r.updatedAt = new Date().toISOString();
-            finalRows.push(item.r);
-            finalKeys.add(item.r.k);
-            keptOutCnt++;
+          } else if (item.reason === 'missing' || item.reason === 'amount reduced' || item.reason === 'date-changed') {
+            // Unresolved rows go to Quality -> Reconciliation Approval queue, never double-counted in S.inv (Req 9)
+            if (typeof enqueueSingleReconItem === 'function') {
+              enqueueSingleReconItem(item, rows, old, sourceName);
+              keptOutCnt++;
+            } else if (item.reason === 'missing' && !finalKeys.has(item.r.k)) {
+              item.r.vStatus = 'Needs Verification';
+              finalRows.push(item.r);
+              finalKeys.add(item.r.k);
+              keptOutCnt++;
+            }
           }
         });
         if (wbRes.recordBulkHistory && paidRowsThisBatch.length) {
@@ -786,7 +800,7 @@ async function fetchGoogleSheetWorkbook(rawUrl, signal) {
         }
         throw new Error('Apps Script JSON returned no readable sheet rows');
       }
-      return XLSX.read(txt, { type: 'string' });
+      return XLSX.read(txt, { type: 'string', raw: true });
     } catch (e) {
       if (e && e.name === 'AbortError') throw e;
       lastErr = e;

@@ -36,7 +36,7 @@ const LS={
 };
 ['inv','paid','master','asof','sec'].forEach(k=>{try{localStorage.removeItem('vpp2_'+k)}catch(e){}});
 
-let S={inv:[],paid:[],master:[],asof:'',utr:[],versions:[],audit:[],needsReview:[],templates:{},lastBackup:'',bulkHistory:[],stmt:{batches:[],mappings:{},ledger:[],histPending:[],actions:[],summaries:[]}};
+let S={inv:[],paid:[],master:[],asof:'',utr:[],versions:[],audit:[],needsReview:[],templates:{},lastBackup:'',bulkHistory:[],reconQueue:[],reconHistory:[],stmt:{batches:[],mappings:{},ledger:[],histPending:[],actions:[],summaries:[]}};
 const sv=()=>{LS.s('inv',S.inv);LS.s('paid',S.paid)};
 let T='dash',CH=[],PLCH=[],PCH=[],LQ='',MQ='';
 const F={site:new Set,type:new Set,cat:new Set,vendor:new Set,st:'due',q:'',multi:true,chip:''};
@@ -86,11 +86,29 @@ function isDateLikeInvNo(v){
   if(/^\d{4}-\d{2}-\d{2}/.test(s))return true;
   return false;
 }
-function invNoAsText(v){
+function isSciNotationInvNo(v){
+  const s=String(v==null?'':v).trim();
+  return /^\d+(?:\.\d+)?e[+-]?\d+$/i.test(s);
+}
+function invNoAsText(v,cellObj=null){
+  // Always read & store invoice numbers as text (never scientific notation)
+  if(cellObj && typeof cellObj==='object'){
+    if(cellObj.t==='s' && cellObj.v!=null) return String(cellObj.v).trim();
+    if(cellObj.w!=null && !isSciNotationInvNo(cellObj.w) && !/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(String(cellObj.w).trim())){
+      const w=String(cellObj.w).trim();
+      if(w) return w;
+    }
+    if(cellObj.t==='n' && typeof cellObj.v==='number' && isFinite(cellObj.v)){
+      return cellObj.v.toLocaleString('en-US',{useGrouping:false,maximumFractionDigits:0});
+    }
+  }
   if(v==null||v==='')return '';
   if(v instanceof Date && !isNaN(v.getTime())){
     const mo=MN[v.getUTCMonth()]||'Jan';
     return mo+'-'+String(v.getUTCFullYear()).slice(-2);
+  }
+  if(typeof v==='number' && isFinite(v)){
+    return v.toLocaleString('en-US',{useGrouping:false,maximumFractionDigits:0});
   }
   return String(v).trim();
 }
@@ -350,8 +368,9 @@ function parseOut(wb){
     if(h<0)continue;
     const H=R[h].map(x=>String(x).toLowerCase().replace(/\s+/g,' ').trim()),ix=COLS.map((c,idx)=>idx===16?H.findIndex(x=>x.includes('booking site')||x.includes('invoice booking')||x.includes('invoice site')||x==='site'):H.findIndex(x=>x.includes(c[2])));
     let cat='';
+    const ws=wb.Sheets[sn];
     for(let i=h+1;i<R.length;i++){
-      const r=R[i],f=COLS.map((c,j)=>{const v=ix[j]<0?'':r[ix[j]];if(c[1]==='d')return pd(v);if(c[1]==='n'){const x=parseFloat(String(v).replace(/,/g,''));return v===''||isNaN(x)?'':x}return String(v).trim()});
+      const r=R[i],f=COLS.map((c,j)=>{const v=ix[j]<0?'':r[ix[j]];if(j===4){const cell=ix[j]>=0&&ws?ws[XLSX.utils.encode_cell({r:i,c:ix[j]})]:null;return invNoAsText(v,cell);}if(c[1]==='d')return pd(v);if(c[1]==='n'){const x=parseFloat(String(v).replace(/,/g,''));return v===''||isNaN(x)?'':x}return String(v).trim()});
       if(f[2]&&!f[4]&&f[5]==='')cat=f[2];
       if(!f[2]||!f[4]||f[5]===''||/^(grand\s*)?(sub-?\s*)?total\b/i.test(f[2].trim()))continue;
       out.push({f,cat,ed:{}})

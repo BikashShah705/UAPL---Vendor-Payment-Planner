@@ -10,7 +10,11 @@ function normalizeState(d){
   if(!d)return;
   if(d.S){
     S.inv=Array.isArray(d.S.inv)?d.S.inv.map(r=>{
-      const o={f:Array.isArray(r.f)?r.f:[],cat:r.cat||'',k:r.k||'',ed:r.ed||{}};
+      const fArr=Array.isArray(r.f)?r.f.slice():[];
+      if(fArr.length>4)fArr[4]=invNoAsText(fArr[4]);
+      const edObj=r.ed&&typeof r.ed==='object'?Object.assign({},r.ed):{};
+      if(4 in edObj)edObj[4]=invNoAsText(edObj[4]);
+      const o={f:fArr,cat:r.cat||'',k:r.k||'',ed:edObj};
       if(r.ld)o.ld=r.ld;
       if(r.gst!=null)o.gst=r.gst;
       if(r.tdsRate!=null)o.tdsRate=r.tdsRate;
@@ -58,6 +62,8 @@ function normalizeState(d){
     S.templates=(d.S.templates&&typeof d.S.templates==='object')?d.S.templates:{};
     S.lastBackup=d.S.lastBackup||'';
     S.bulkHistory=Array.isArray(d.S.bulkHistory)?d.S.bulkHistory.slice(0,25):[];
+    S.reconQueue=Array.isArray(d.S.reconQueue)?d.S.reconQueue:[];
+    S.reconHistory=Array.isArray(d.S.reconHistory)?d.S.reconHistory.slice(0,15):[];
     const st=d.S.stmt||{};
     S.stmt={
       batches:Array.isArray(st.batches)?st.batches.slice(0,25):[],
@@ -140,7 +146,7 @@ async function cloudPush(immediate=false){
 }
 
 const _origLSs=LS.s.bind(LS);
-LS.s=function(k,v){const ok=_origLSs(k,v);if(ok&&!IS_PULLING&&['inv','paid','master','asof','sec','stmt'].includes(k))cloudPush();return ok;};
+LS.s=function(k,v){const ok=_origLSs(k,v);if(ok&&!IS_PULLING&&['inv','paid','master','asof','sec','stmt','recon'].includes(k))cloudPush();return ok;};
 
 upMas=async function(e){
   const f=e.target.files[0];e.target.value='';if(!f)return;
